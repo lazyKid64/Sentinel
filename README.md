@@ -1,5 +1,7 @@
-# Sentinel
-Real-time monitoring of Ethereum's underlying infrastructure to surface silent censorship and RPC degradation.
+<div align="center">
+  <h1>🛡️ Sentinel</h1>
+  <p>Real-time monitoring of Ethereum's underlying infrastructure to surface silent censorship and RPC degradation.</p>
+</div>
 
 ## The Problem
 Ethereum's credibly neutral vision depends entirely on the off-chain infrastructure that connects users and block builders to the network—specifically RPC providers and MEV-Boost relays. When you submit a transaction, you trust that these intermediaries will broadcast and include it without silent filtering or unexplained delays. 
@@ -8,14 +10,22 @@ However, following the OFAC sanctions on Tornado Cash, compliance-driven censors
 
 Currently, most users have absolutely no visibility into the health or censorship policies of the infrastructure they are utilizing. Sentinel solves this by continuously sampling RPC nodes and block-building relays to expose divergence, lag, and compliance filtering in real-time (see the live dashboard for the current compliant-relay share).
 
-## What Sentinel Does
-- **RPC Divergence Monitor:** Sentinel actively polls multiple configured Ethereum RPC endpoints and compares their reported head block numbers. To prevent false positives from standard network propagation jitter, a provider is only classified as "unhealthy" if it lags the median network block by more than 3 blocks for 3 consecutive readings. If it lags during the most recent check but hasn't hit the 3-consecutive threshold, it is marked as "lagging".
-- **Relay Compliance Monitor:** Sentinel checks recent proposer payload delivery data from major MEV-Boost relays (Flashbots, Ultra Sound, and Agnostic). It tracks the unique slot inclusions and calculates the "recent compliant-relay share"—the percentage of blocks delivered by known OFAC-compliant relays (e.g., Flashbots) versus neutral ones.
-- **Simulated Fault Node:** A deterministic simulated RPC node ("Demo Node") is included out-of-the-box to intentionally demonstrate how the UI gracefully degrades and visually flags a node that begins lagging behind the network median.
+## Features
+- **🌐 RPC Divergence Monitor:** Sentinel actively polls multiple configured Ethereum RPC endpoints and compares their reported head block numbers. To prevent false positives from standard network propagation jitter, a provider is only classified as "unhealthy" if it lags the median network block by more than 3 blocks for 3 consecutive readings. If it lags during the most recent check but hasn't hit the 3-consecutive threshold, it is marked as "lagging".
+- **⚖️ Relay Compliance Monitor:** Sentinel checks recent proposer payload delivery data from major MEV-Boost relays (Flashbots, Ultra Sound, and Agnostic). It tracks the unique slot inclusions and calculates the "recent compliant-relay share"—the percentage of blocks delivered by known OFAC-compliant relays (e.g., Flashbots) versus neutral ones.
+- **🚨 Simulated Fault Node:** A deterministic simulated RPC node ("Demo Node") is included out-of-the-box to intentionally demonstrate how the UI gracefully degrades and visually flags a node that begins lagging behind the network median.
 
 *(Note: Auto-reroute functionality is not implemented in this build. Sentinel currently operates exclusively as an observation and monitoring dashboard.)*
 
 ## Tech Stack
+
+<div align="center">
+  <img src="https://img.shields.io/badge/Next.js-black?style=for-the-badge&logo=next.js&logoColor=white" alt="Next.js" />
+  <img src="https://img.shields.io/badge/TypeScript-007ACC?style=for-the-badge&logo=typescript&logoColor=white" alt="TypeScript" />
+  <img src="https://img.shields.io/badge/React-20232A?style=for-the-badge&logo=react&logoColor=61DAFB" alt="React" />
+  <img src="https://img.shields.io/badge/Tailwind_CSS-38B2AC?style=for-the-badge&logo=tailwind-css&logoColor=white" alt="Tailwind CSS" />
+</div>
+
 - **Framework:** Next.js (App Router, Server-only Route Handlers)
 - **Language:** TypeScript
 - **Web3:** Viem
