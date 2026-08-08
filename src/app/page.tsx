@@ -1,10 +1,26 @@
 "use client";
 
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useState, useRef, useMemo } from "react";
 import { useRelayStatus } from "@/lib/useRelayStatus";
 import { useProviderHealth } from "@/lib/useProviderHealth";
 import type { ClassifiedProvider } from "@/lib/router";
 import type { HealthStatus } from "@/lib/router";
+import {
+  LineChart,
+  Line,
+  XAxis,
+  YAxis,
+  ResponsiveContainer,
+} from "recharts";
+
+/** Distinct line colours for the block-number chart (matches dashboard). */
+const PROVIDER_COLORS = [
+  "#38bdf8", // sky-400
+  "#a78bfa", // violet-400
+  "#fb923c", // orange-400
+  "#4ade80", // green-400
+  "#f472b6", // pink-400
+];
 
 // ---------------------------------------------------------------------------
 // Adapters — pure functions that convert dashboard shapes to landing UI needs
@@ -95,10 +111,15 @@ function useDivergenceEvents(providers: readonly ClassifiedProvider[]): Divergen
 export default function HeroTestPage() {
   const [reducedMotion, setReducedMotion] = useState(false);
   const { data: relayData, lastSuccessAt, isLoading: relayLoading } = useRelayStatus(8_000);
-  const { classifiedProviders } = useProviderHealth(8_000);
+  const { classifiedProviders, blockHistory } = useProviderHealth(8_000);
   const graphNodes = toGraphNodes(classifiedProviders);
   const networkAccent = getNetworkAccent(classifiedProviders);
   const divergenceEvents = useDivergenceEvents(classifiedProviders);
+
+  const providerNames = useMemo(() => {
+    if (classifiedProviders.length === 0) return [];
+    return classifiedProviders.map(p => p.providerName);
+  }, [classifiedProviders]);
 
   // --- Scroll State ---
   const [progress, setProgress] = useState(0);
@@ -234,29 +255,55 @@ export default function HeroTestPage() {
           }}
         />
 
-        {/* Row 3: Live provider graph — nodes from classifiedProviders, colored by health */}
+        {/* Live block-number-history chart as hero background */}
         <div 
-          className="absolute inset-0 z-10 transition-transform duration-75 ease-out"
-          style={{ transform: `scale(${graphScale})` }}
+          className="absolute inset-0 z-10 transition-transform duration-75 ease-out flex items-center justify-center"
+          style={{ transform: `scale(${graphScale})`, opacity: 0.35 }}
         >
-          <svg
-            width="100%"
-            height="100%"
-            className="absolute inset-0 pointer-events-none"
-          >
-            {/* Edges — one per provider, connecting to center hub */}
-            <g stroke="var(--ink)" strokeWidth="2" strokeOpacity="0.15">
+          {blockHistory.length >= 2 ? (
+            <ResponsiveContainer width="100%" height="70%">
+              <LineChart data={blockHistory}>
+                <XAxis
+                  dataKey="time"
+                  tick={false}
+                  axisLine={false}
+                  tickLine={false}
+                />
+                <YAxis
+                  domain={["dataMin - 2", "dataMax + 2"]}
+                  tick={false}
+                  axisLine={false}
+                  tickLine={false}
+                  width={0}
+                />
+                {providerNames.map((name, i) => (
+                  <Line
+                    key={name}
+                    type="monotone"
+                    dataKey={name}
+                    stroke={PROVIDER_COLORS[i % PROVIDER_COLORS.length]}
+                    strokeWidth={2}
+                    dot={false}
+                    activeDot={false}
+                    isAnimationActive={false}
+                  />
+                ))}
+              </LineChart>
+            </ResponsiveContainer>
+          ) : (
+            /* Fallback: subtle node graph while collecting data */
+            <svg width="100%" height="100%" className="absolute inset-0 pointer-events-none">
+              <g stroke="var(--ink)" strokeWidth="2" strokeOpacity="0.15">
+                {graphNodes.map(n => (
+                  <line key={`edge-${n.label}`} x1={n.cx} y1={n.cy} x2="50%" y2="50%" />
+                ))}
+              </g>
               {graphNodes.map(n => (
-                <line key={`edge-${n.label}`} x1={n.cx} y1={n.cy} x2="50%" y2="50%" />
+                <circle key={`node-${n.label}`} cx={n.cx} cy={n.cy} r="6" fill={n.fill} />
               ))}
-            </g>
-            {/* Nodes — colored by individual provider health */}
-            {graphNodes.map(n => (
-              <circle key={`node-${n.label}`} cx={n.cx} cy={n.cy} r="6" fill={n.fill} />
-            ))}
-            {/* Center Hub */}
-            <circle cx="50%" cy="50%" r="8" fill="var(--ink)" />
-          </svg>
+              <circle cx="50%" cy="50%" r="8" fill="var(--ink)" />
+            </svg>
+          )}
         </div>
 
         {/* Row 7: Duotone Overlay — accent driven by network health */}
