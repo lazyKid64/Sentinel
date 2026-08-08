@@ -1,36 +1,81 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Sentinel
+Real-time monitoring of Ethereum's underlying infrastructure to surface silent censorship and RPC degradation.
 
-## Getting Started
+## The Problem
+Ethereum's credibly neutral vision depends entirely on the off-chain infrastructure that connects users and block builders to the network—specifically RPC providers and MEV-Boost relays. When you submit a transaction, you trust that these intermediaries will broadcast and include it without silent filtering or unexplained delays. 
 
-First, run the development server:
+However, following the OFAC sanctions on Tornado Cash, compliance-driven censorship at the relay and RPC layers has become a real and measurable issue, not just a theoretical concern. Many infrastructure providers now actively filter specific addresses or transaction types to comply with local regulations.
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+Currently, most users have absolutely no visibility into the health or censorship policies of the infrastructure they are utilizing. Sentinel solves this by continuously sampling RPC nodes and block-building relays to expose divergence, lag, and compliance filtering in real-time (see the live dashboard for the current compliant-relay share).
+
+## What Sentinel Does
+- **RPC Divergence Monitor:** Sentinel actively polls multiple configured Ethereum RPC endpoints and compares their reported head block numbers. To prevent false positives from standard network propagation jitter, a provider is only classified as "unhealthy" if it lags the median network block by more than 3 blocks for 3 consecutive readings. If it lags during the most recent check but hasn't hit the 3-consecutive threshold, it is marked as "lagging".
+- **Relay Compliance Monitor:** Sentinel checks recent proposer payload delivery data from major MEV-Boost relays (Flashbots, Ultra Sound, and Agnostic). It tracks the unique slot inclusions and calculates the "recent compliant-relay share"—the percentage of blocks delivered by known OFAC-compliant relays (e.g., Flashbots) versus neutral ones.
+- **Simulated Fault Node:** A deterministic simulated RPC node ("Demo Node") is included out-of-the-box to intentionally demonstrate how the UI gracefully degrades and visually flags a node that begins lagging behind the network median.
+
+*(Note: Auto-reroute functionality is not implemented in this build. Sentinel currently operates exclusively as an observation and monitoring dashboard.)*
+
+## Tech Stack
+- **Framework:** Next.js (App Router, Server-only Route Handlers)
+- **Language:** TypeScript
+- **Web3:** Viem
+- **UI & Styling:** Tailwind CSS, Base UI, Radix UI Icons, Lucide React, clsx/tailwind-merge (shadcn/ui patterns)
+- **Charts:** Recharts
+
+## Architecture
+Sentinel relies on a distinct separation between client-side rolling analysis and server-side secret management.
+
+```text
+src/
+├── app/
+│   ├── api/
+│   │   ├── relay-status/route.ts  # Fetches/deduplicates bid-trace data from relays
+│   │   └── rpc-status/route.ts    # Securely fetches head blocks via Viem, scrubs API keys
+│   ├── dashboard/page.tsx         # The dedicated metrics dashboard route
+│   └── page.tsx                   # The landing page with animated/reduced-motion UI and integrated widget adapters
+├── components/
+│   └── Dashboard.tsx              # Core dashboard React components and layout
+└── lib/
+    ├── divergence.ts              # Stateless server-side check against all providers
+    ├── providers.ts               # Authoritative array of configured RPC endpoints (Alchemy, Infura, etc.)
+    ├── router.ts                  # Shared routing and type definitions
+    ├── simulatedNode.ts           # Deterministic block-lag generator for the demo node
+    ├── useProviderHealth.ts       # Client hook managing the 3-consecutive-poll RPC classification window
+    └── useRelayStatus.ts          # Client hook for fetching and calculating relay compliance share
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Getting Started
+To run Sentinel locally:
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+1. Clone the repository.
+2. Install dependencies:
+   ```bash
+   npm install
+   ```
+3. Copy the environment variables template and configure your API keys (Alchemy and Infura are required for those respective providers):
+   ```bash
+   cp .env.local.example .env.local
+   ```
+4. Start the development server:
+   ```bash
+   npm run dev
+   ```
+5. *(Optional)* For accurate testing of Next.js fetch-level caching behavior on the `/api/relay-status` route, you must run a production build rather than the dev server:
+   ```bash
+   npm run build && npm run start
+   ```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Live Demo
+[Add deployed URL here]
 
-## Learn More
+## Hackathon Context
+Sentinel was built for the Road to Devcon hackathon during a 12-hour solo build sprint. It aims to address the critical track focusing on Ethereum's censorship resistance and credible neutrality at the infrastructure layer. 
 
-To learn more about Next.js, take a look at the following resources:
+## Known Limitations
+- **Sample Size:** The compliance monitor currently samples a hardcoded subset of 3 relays (Flashbots, Ultra Sound, Agnostic) rather than scanning the entire active MEV-Boost ecosystem. 
+- **Ephemeral State:** The divergence log and block history charts are strictly client-side and memory-bound. They are limited to a single browser session and reset on page reload; there is no persistent database backend.
+- **Polling Constraints:** The API routes poll upstream services aggressively (e.g., every 8 seconds) relying on Next.js fetch caching. Over extended durations, this could run into rate limits on free-tier RPC API keys.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## Credits / License
+Built by lazyKid64. 
+MIT License.
