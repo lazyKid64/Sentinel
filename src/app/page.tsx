@@ -1,15 +1,104 @@
 "use client";
 
 import { useEffect, useState, useRef } from "react";
+import { useRelayStatus } from "@/lib/useRelayStatus";
+import { useProviderHealth } from "@/lib/useProviderHealth";
+import type { ClassifiedProvider } from "@/lib/router";
+import type { HealthStatus } from "@/lib/router";
 
-const providers = [
-  { id: "placeholder-1" },
-  { id: "placeholder-2" },
-  { id: "placeholder-3" },
-];
+// ---------------------------------------------------------------------------
+// Adapters — pure functions that convert dashboard shapes to landing UI needs
+// ---------------------------------------------------------------------------
+
+type GraphNode = { cx: string; cy: string; fill: string; label: string };
+
+const HEALTH_COLOR_MAP: Record<HealthStatus, string> = {
+  healthy: "var(--healthy-lp)",
+  lagging: "var(--degraded-lp)",
+  unhealthy: "var(--unhealthy-lp)",
+};
+
+/** Map providers to radial SVG positions around a center hub, colored by health. */
+function toGraphNodes(providers: readonly ClassifiedProvider[]): GraphNode[] {
+  const count = providers.length;
+  if (count === 0) return [];
+  const cx = 50; // center %
+  const cy = 50;
+  const radius = 25; // % from center
+  return providers.map((p, i) => {
+    const angle = (2 * Math.PI * i) / count - Math.PI / 2; // start at top
+    return {
+      cx: `${cx + radius * Math.cos(angle)}%`,
+      cy: `${cy + radius * Math.sin(angle)}%`,
+      fill: HEALTH_COLOR_MAP[p.health],
+      label: p.providerName,
+    };
+  });
+}
+
+/** Derive the worst overall network health for accent color driving. */
+function getNetworkAccent(providers: readonly ClassifiedProvider[]): string {
+  if (providers.some(p => p.health === "unhealthy")) return "var(--unhealthy-lp)";
+  if (providers.some(p => p.health === "lagging")) return "var(--degraded-lp)";
+  if (providers.length > 0) return "var(--healthy-lp)";
+  return "var(--violet)"; // no data yet, keep original
+}
+
+type DeckCard = {
+  id: string;
+  health: HealthStatus;
+  latencyMs: number;
+  blockNumber: string | null;
+};
+
+/** Convert a ClassifiedProvider to the shape the deck card UI needs. */
+function toDeckCard(p: ClassifiedProvider): DeckCard {
+  return {
+    id: p.providerName,
+    health: p.health,
+    latencyMs: p.latencyMs,
+    blockNumber: p.blockNumber,
+  };
+}
+
+/** A health-transition event tracked client-side. */
+type DivergenceEvent = {
+  timestamp: number;
+  providerName: string;
+  from: HealthStatus;
+  to: HealthStatus;
+};
+
+/** Track health transitions across polls. Pure client-side derived state. */
+function useDivergenceEvents(providers: readonly ClassifiedProvider[]): DivergenceEvent[] {
+  const [events, setEvents] = useState<DivergenceEvent[]>([]);
+  const prevHealthRef = useRef<Record<string, HealthStatus>>({});
+
+  useEffect(() => {
+    if (providers.length === 0) return;
+    const prev = prevHealthRef.current;
+    const now = Date.now();
+
+    for (const p of providers) {
+      const old = prev[p.providerName];
+      if (old && old !== p.health) {
+        setEvents(e => [{ timestamp: now, providerName: p.providerName, from: old, to: p.health }, ...e].slice(0, 50));
+      }
+      prev[p.providerName] = p.health;
+    }
+  }, [providers]);
+
+  return events;
+}
+
 
 export default function HeroTestPage() {
   const [reducedMotion, setReducedMotion] = useState(false);
+  const { data: relayData, lastSuccessAt, isLoading: relayLoading } = useRelayStatus(8_000);
+  const { classifiedProviders } = useProviderHealth(8_000);
+  const graphNodes = toGraphNodes(classifiedProviders);
+  const networkAccent = getNetworkAccent(classifiedProviders);
+  const divergenceEvents = useDivergenceEvents(classifiedProviders);
 
   // --- Scroll State ---
   const [progress, setProgress] = useState(0);
@@ -17,7 +106,8 @@ export default function HeroTestPage() {
   const [panelWidthPx, setPanelWidthPx] = useState(0);
 
   // --- Deck Drag State ---
-  const [deck, setDeck] = useState(providers);
+  const [deck, setDeck] = useState<DeckCard[]>([]);
+  const deckInitializedRef = useRef(false);
   const deckRef = useRef<HTMLDivElement>(null);
   const [startX, setStartX] = useState(0);
   const [dx, setDx] = useState(0);
@@ -66,6 +156,22 @@ export default function HeroTestPage() {
     if (e.key === "ArrowLeft") throwCard(-1);
     if (e.key === "ArrowRight") throwCard(1);
   };
+  // --- Sync deck from live provider data ---
+  useEffect(() => {
+    if (classifiedProviders.length === 0) return;
+    const liveCards = classifiedProviders.map(toDeckCard);
+    if (!deckInitializedRef.current) {
+      // First load: initialize deck order
+      setDeck(liveCards);
+      deckInitializedRef.current = true;
+    } else {
+      // Subsequent polls: update data in-place preserving user's drag order
+      setDeck(prev => prev.map(card => {
+        const updated = liveCards.find(c => c.id === card.id);
+        return updated ?? card;
+      }));
+    }
+  }, [classifiedProviders]);
 
   useEffect(() => {
     const isReduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -86,7 +192,6 @@ export default function HeroTestPage() {
       const scrollY = window.scrollY;
       const rawProgress = scrollY / 700;
       const clamped = Math.min(Math.max(rawProgress, 0), 1);
-      console.log(`[Scroll Verify] scrollY: ${scrollY}px -> progress: ${clamped}`);
       setProgress(clamped);
     };
 
@@ -129,7 +234,7 @@ export default function HeroTestPage() {
           }}
         />
 
-        {/* placeholder graph — replace with live data in a later prompt */}
+        {/* Row 3: Live provider graph — nodes from classifiedProviders, colored by health */}
         <div 
           className="absolute inset-0 z-10 transition-transform duration-75 ease-out"
           style={{ transform: `scale(${graphScale})` }}
@@ -139,30 +244,26 @@ export default function HeroTestPage() {
             height="100%"
             className="absolute inset-0 pointer-events-none"
           >
-            {/* Edges */}
+            {/* Edges — one per provider, connecting to center hub */}
             <g stroke="var(--ink)" strokeWidth="2" strokeOpacity="0.15">
-              <line x1="25%" y1="25%" x2="50%" y2="50%" />
-              <line x1="75%" y1="25%" x2="50%" y2="50%" />
-              <line x1="25%" y1="75%" x2="50%" y2="50%" />
-              <line x1="75%" y1="75%" x2="50%" y2="50%" />
+              {graphNodes.map(n => (
+                <line key={`edge-${n.label}`} x1={n.cx} y1={n.cy} x2="50%" y2="50%" />
+              ))}
             </g>
-            {/* Nodes */}
-            <g fill="var(--violet)">
-              <circle cx="25%" cy="25%" r="6" />
-              <circle cx="75%" cy="25%" r="6" />
-              <circle cx="25%" cy="75%" r="6" />
-              <circle cx="75%" cy="75%" r="6" />
-            </g>
+            {/* Nodes — colored by individual provider health */}
+            {graphNodes.map(n => (
+              <circle key={`node-${n.label}`} cx={n.cx} cy={n.cy} r="6" fill={n.fill} />
+            ))}
             {/* Center Hub */}
             <circle cx="50%" cy="50%" r="8" fill="var(--ink)" />
           </svg>
         </div>
 
-        {/* Duotone Overlay (opacity interpolates 0 -> 0.35) */}
+        {/* Row 7: Duotone Overlay — accent driven by network health */}
         <div 
           className="absolute inset-0 z-15 pointer-events-none mix-blend-color"
           style={{
-            backgroundColor: "var(--violet)",
+            backgroundColor: networkAccent,
             opacity: overlayOpacity,
             transition: "opacity 75ms ease-out"
           }}
@@ -214,6 +315,17 @@ export default function HeroTestPage() {
             </span>
           </h1>
         </div>
+
+        {/* Row 1: Hero Corner Metadata */}
+        <div className="absolute bottom-6 left-6 z-40 flex flex-col gap-1 font-space text-sm tracking-wide pointer-events-auto">
+          <div className="text-ink flex items-center gap-2">
+            <span className="w-2 h-2 rounded-full" style={{ backgroundColor: networkAccent }} />
+            {relayLoading ? "--" : relayData?.recentCompliantShare ?? "--"}% Compliant Relays
+          </div>
+          <div className="text-ink2 text-xs opacity-60">
+            Last updated: {lastSuccessAt ? new Date(lastSuccessAt).toLocaleTimeString() : "waiting..."}
+          </div>
+        </div>
       </main>
     </div>
 
@@ -237,7 +349,7 @@ export default function HeroTestPage() {
           The original cypherpunk vision of a credibly neutral network is <span style={{ color: "var(--violet)" }}>still true</span>.
         </p>
 
-        {/* wire to real compliant-relay-share data in the API-integration prompt */}
+        {/* Row 2: Compliant-relay-share numeral — wired to useRelayStatus */}
         <div 
           className="mt-16 font-plex font-bold tracking-tighter"
           style={{
@@ -246,7 +358,7 @@ export default function HeroTestPage() {
             WebkitTextStroke: "1px var(--violet)",
           }}
         >
-          --%
+          {relayLoading ? "--%" : relayData ? `${relayData.recentCompliantShare}%` : "--%"}
         </div>
       </section>
 
@@ -256,11 +368,11 @@ export default function HeroTestPage() {
         <div className="flex flex-col justify-center gap-16">
           <div className="flex flex-col gap-4">
             <h3 className="font-space text-2xl font-bold text-ink">Relay Roster</h3>
-            <RelayRoster data={[]} />
+            <RelayRoster data={relayData?.relays ?? []} />
           </div>
           <div className="flex flex-col gap-4">
             <h3 className="font-space text-2xl font-bold text-ink">Divergence Log</h3>
-            <DivergenceLog data={[]} />
+            <DivergenceLog data={divergenceEvents} />
           </div>
         </div>
         
@@ -319,11 +431,25 @@ export default function HeroTestPage() {
                   userSelect: "none"
                 }}
               >
-                <div className="font-space font-semibold text-lg text-ink mb-2">
-                  {provider.id}
+                <div className="flex items-center gap-2 mb-2">
+                  <span
+                    className="w-2.5 h-2.5 rounded-full"
+                    style={{ backgroundColor: HEALTH_COLOR_MAP[provider.health] }}
+                  />
+                  <span className="font-space font-semibold text-lg text-ink">
+                    {provider.id}
+                  </span>
                 </div>
-                <div className="text-xs opacity-50 uppercase tracking-widest">
-                  Awaiting Data
+                <div className="text-xs opacity-70 uppercase tracking-widest mb-1"
+                  style={{ color: HEALTH_COLOR_MAP[provider.health] }}
+                >
+                  {provider.health}
+                </div>
+                <div className="text-xs text-ink2 font-plex mt-auto flex flex-col gap-1">
+                  <span>{provider.latencyMs}ms latency</span>
+                  {provider.blockNumber && (
+                    <span>Block {Number(provider.blockNumber).toLocaleString()}</span>
+                  )}
                 </div>
               </div>
             );
@@ -334,7 +460,7 @@ export default function HeroTestPage() {
   );
 }
 
-function RelayRoster({ data }: { data: any[] }) {
+function RelayRoster({ data }: { data: import("@/lib/useRelayStatus").RelayResultWire[] }) {
   if (!data || data.length === 0) {
     return (
       <div className="w-full border-t border-b border-hairline py-8 flex items-center justify-center text-ink2 font-sora text-sm italic">
@@ -343,22 +469,45 @@ function RelayRoster({ data }: { data: any[] }) {
     );
   }
   
-  // Real rows added in integration prompt
   return (
     <div className="w-full flex flex-col">
-      {/* hairline rows: label, name, right-aligned count */}
+      {data.map(relay => (
+        <div
+          key={relay.relayName}
+          className="flex items-center justify-between py-3 font-sora text-sm"
+          style={{ borderBottom: "1px solid var(--hairline)" }}
+        >
+          <div className="flex items-center gap-3">
+            <span
+              className="text-xs uppercase tracking-widest font-medium px-2 py-0.5 rounded"
+              style={{
+                color: relay.compliant ? "var(--degraded-lp)" : "var(--healthy-lp)",
+                backgroundColor: relay.compliant
+                  ? "rgba(251,191,36,0.1)"
+                  : "rgba(52,211,153,0.1)",
+              }}
+            >
+              {relay.compliant ? "Filtering" : "Neutral"}
+            </span>
+            <span style={{ color: "var(--ink)" }}>{relay.relayName}</span>
+          </div>
+          <span className="font-plex tabular-nums" style={{ color: "var(--ink2)" }}>
+            {relay.deliveredCount}
+          </span>
+        </div>
+      ))}
     </div>
   );
 }
 
-function DivergenceLog({ data }: { data: any[] }) {
+function DivergenceLog({ data }: { data: DivergenceEvent[] }) {
   return (
     <div className="w-full font-sora text-sm">
       <div className="grid grid-cols-4 gap-4 border-b border-hairline pb-3 mb-4 text-xs tracking-widest text-ink2 uppercase">
         <div>Time</div>
         <div>Provider</div>
         <div>Event</div>
-        <div className="text-right">Duration</div>
+        <div className="text-right">Ago</div>
       </div>
       
       {(!data || data.length === 0) ? (
@@ -367,7 +516,24 @@ function DivergenceLog({ data }: { data: any[] }) {
         </div>
       ) : (
         <div className="flex flex-col">
-          {/* Real rows added in integration prompt */}
+          {data.map((evt, i) => (
+            <div
+              key={`${evt.providerName}-${evt.timestamp}-${i}`}
+              className="grid grid-cols-4 gap-4 py-2.5 text-sm"
+              style={{ borderBottom: "1px solid var(--hairline)" }}
+            >
+              <div className="font-plex tabular-nums" style={{ color: "var(--ink2)" }}>
+                {new Date(evt.timestamp).toLocaleTimeString()}
+              </div>
+              <div style={{ color: "var(--ink)" }}>{evt.providerName}</div>
+              <div style={{ color: HEALTH_COLOR_MAP[evt.to] }}>
+                {evt.from} → {evt.to}
+              </div>
+              <div className="text-right font-plex tabular-nums" style={{ color: "var(--ink2)" }}>
+                {Math.round((Date.now() - evt.timestamp) / 1000)}s
+              </div>
+            </div>
+          ))}
         </div>
       )}
     </div>
