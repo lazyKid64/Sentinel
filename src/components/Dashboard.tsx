@@ -1,0 +1,636 @@
+"use client";
+
+import { useMemo, useState, useEffect } from "react";
+import {
+  LockClosedIcon,
+  ActivityLogIcon,
+  ArrowRightIcon,
+  ExclamationTriangleIcon,
+  CrossCircledIcon,
+  ClockIcon,
+} from "@radix-ui/react-icons";
+import {
+  LineChart,
+  Line,
+  XAxis,
+  YAxis,
+  Tooltip,
+  ResponsiveContainer,
+  Legend,
+} from "recharts";
+
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+
+import { useProviderHealth } from "@/lib/useProviderHealth";
+import { useRelayStatus } from "@/lib/useRelayStatus";
+import { getBestProvider } from "@/lib/router";
+import type { HealthStatus } from "@/lib/router";
+
+// ---------------------------------------------------------------------------
+// Constants
+// ---------------------------------------------------------------------------
+
+const RPC_POLL_MS = 8_000;
+const RELAY_POLL_MS = 8_000;
+
+/** Distinct line colours for the block-number chart. */
+const PROVIDER_COLORS = [
+  "#38bdf8", // sky-400
+  "#a78bfa", // violet-400
+  "#fb923c", // orange-400
+  "#4ade80", // green-400
+  "#f472b6", // pink-400
+];
+
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+
+function healthBadge(health: HealthStatus) {
+  switch (health) {
+    case "healthy":
+      return (
+        <Badge className="bg-emerald-500/15 text-emerald-400 border-emerald-500/30 hover:bg-emerald-500/20">
+          Healthy
+        </Badge>
+      );
+    case "lagging":
+      return (
+        <Badge className="bg-amber-500/15 text-amber-400 border-amber-500/30 hover:bg-amber-500/20">
+          Lagging
+        </Badge>
+      );
+    case "unhealthy":
+      return (
+        <Badge className="bg-red-500/15 text-red-400 border-red-500/30 hover:bg-red-500/20">
+          Unhealthy
+        </Badge>
+      );
+  }
+}
+
+function formatBlockNumber(bn: string | null): string {
+  if (!bn) return "—";
+  const n = Number(bn);
+  return n.toLocaleString();
+}
+
+/**
+ * Render a human-readable "X s ago" label, updating live.
+ * Returns null if no timestamp has been recorded yet.
+ */
+function useTimeAgo(epochMs: number | null): string | null {
+  const [now, setNow] = useState(Date.now());
+
+  useEffect(() => {
+    if (epochMs === null) return;
+    const id = setInterval(() => setNow(Date.now()), 1_000);
+    return () => clearInterval(id);
+  }, [epochMs]);
+
+  if (epochMs === null) return null;
+  const diffSec = Math.max(0, Math.round((now - epochMs) / 1000));
+  if (diffSec < 60) return `${diffSec}s ago`;
+  return `${Math.floor(diffSec / 60)}m ${diffSec % 60}s ago`;
+}
+
+// ---------------------------------------------------------------------------
+// Dashboard
+// ---------------------------------------------------------------------------
+
+export default function Dashboard() {
+  const {
+    classifiedProviders,
+    lastSnapshot,
+    blockHistory,
+    error: rpcError,
+    isLoading: rpcLoading,
+    lastSuccessAt: rpcLastSuccess,
+    consecutiveErrors: rpcConsecErrors,
+  } = useProviderHealth(RPC_POLL_MS);
+
+  const {
+    data: relayData,
+    error: relayError,
+    isLoading: relayLoading,
+    lastSuccessAt: relayLastSuccess,
+    consecutiveErrors: relayConsecErrors,
+  } = useRelayStatus(RELAY_POLL_MS);
+
+  const rpcTimeAgo = useTimeAgo(rpcLastSuccess);
+  const relayTimeAgo = useTimeAgo(relayLastSuccess);
+
+  const routeSelection = useMemo(() => {
+    if (classifiedProviders.length === 0) return null;
+    try {
+      return getBestProvider(classifiedProviders);
+    } catch {
+      // All providers filtered out (e.g. only simulated + all errored).
+      return null;
+    }
+  }, [classifiedProviders]);
+
+  // All providers unreachable: we have data but every provider has status "error" or "timeout".
+  const allProvidersDown =
+    !rpcLoading &&
+    classifiedProviders.length > 0 &&
+    classifiedProviders.every((p) => p.status === "error" || p.status === "timeout");
+
+  // Derive provider names for chart lines.
+  const providerNames = useMemo(() => {
+    if (classifiedProviders.length === 0) return [];
+    return classifiedProviders.map((p) => p.providerName);
+  }, [classifiedProviders]);
+
+  return (
+    <div className="flex flex-col min-h-screen bg-background">
+      {/* ─── Header ─────────────────────────────────────────────── */}
+      <header className="border-b border-border/50 bg-card/50 backdrop-blur-sm sticky top-0 z-10">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <div className="flex items-center justify-center w-9 h-9 rounded-lg bg-primary/10">
+              <LockClosedIcon className="w-5 h-5 text-primary" />
+            </div>
+            <div>
+              <h1 className="text-lg font-semibold tracking-tight">
+                Sentinel
+              </h1>
+              <p className="text-xs text-muted-foreground">
+                Ethereum Censorship Resistance Monitor
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-3 text-xs text-muted-foreground">
+            {/* Live indicator — red when all providers down or consecutive errors */}
+            {rpcConsecErrors >= 3 || allProvidersDown ? (
+              <>
+                <span className="inline-block w-2 h-2 rounded-full bg-red-400 animate-pulse" />
+                <span className="text-red-400">Connection Issues</span>
+              </>
+            ) : (
+              <>
+                <span className="inline-block w-2 h-2 rounded-full bg-emerald-400 animate-pulse-live" />
+                Live
+              </>
+            )}
+            {lastSnapshot && (
+              <span className="ml-2 font-mono tabular-nums">
+                Block{" "}
+                {formatBlockNumber(lastSnapshot.medianBlock)}
+              </span>
+            )}
+          </div>
+        </div>
+      </header>
+
+      {/* ─── Main content ───────────────────────────────────────── */}
+      <main className="flex-1 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 w-full space-y-6">
+
+        {/* ── "Last successful update" bar ─────────────────────── */}
+        <div className="flex flex-wrap items-center gap-4 text-xs text-muted-foreground">
+          <div className="flex items-center gap-1.5">
+            <ClockIcon className="w-3.5 h-3.5" />
+            RPC data:{" "}
+            {rpcTimeAgo ? (
+              <span className={rpcConsecErrors >= 2 ? "text-amber-400 font-medium" : ""}>
+                {rpcTimeAgo}
+              </span>
+            ) : (
+              <span>loading…</span>
+            )}
+          </div>
+          <div className="flex items-center gap-1.5">
+            <ClockIcon className="w-3.5 h-3.5" />
+            Relay data:{" "}
+            {relayTimeAgo ? (
+              <span className={relayConsecErrors >= 2 ? "text-amber-400 font-medium" : ""}>
+                {relayTimeAgo}
+              </span>
+            ) : (
+              <span>loading…</span>
+            )}
+          </div>
+        </div>
+
+        {/* ── All-providers-down banner ────────────────────────── */}
+        {allProvidersDown && (
+          <div className="flex items-center gap-3 rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-3 animate-slide-in">
+            <CrossCircledIcon className="w-5 h-5 text-red-400 shrink-0" />
+            <div>
+              <p className="text-sm font-medium text-red-400">
+                All RPC providers unreachable
+              </p>
+              <p className="text-xs text-muted-foreground mt-0.5">
+                Every configured provider returned an error or timed out.
+                The dashboard will automatically resume when connectivity is
+                restored. Showing last known data below.
+              </p>
+            </div>
+          </div>
+        )}
+
+        {/* ── RPC fetch error banner (network/server failures) ── */}
+        {rpcError && !allProvidersDown && (
+          <div className="flex items-center gap-3 rounded-lg border border-amber-500/30 bg-amber-500/10 px-4 py-3 animate-slide-in">
+            <ExclamationTriangleIcon className="w-4 h-4 text-amber-400 shrink-0" />
+            <p className="text-xs text-amber-400">
+              RPC poll error: {rpcError}
+              {rpcConsecErrors > 1 && ` (${rpcConsecErrors} consecutive failures)`}
+            </p>
+          </div>
+        )}
+
+        {/* ── Relay error banner ───────────────────────────────── */}
+        {relayError && (
+          <div className="flex items-center gap-3 rounded-lg border border-amber-500/30 bg-amber-500/10 px-4 py-3 animate-slide-in">
+            <ExclamationTriangleIcon className="w-4 h-4 text-amber-400 shrink-0" />
+            <p className="text-xs text-amber-400">
+              {relayError}
+              {relayConsecErrors > 1 && ` (${relayConsecErrors} consecutive failures)`}
+            </p>
+          </div>
+        )}
+
+        {/* ── Top stats row ─────────────────────────────────────── */}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          {/* Relay compliance */}
+          <Card className="md:col-span-1">
+            <CardHeader className="pb-2">
+              <CardDescription className="flex items-center gap-1.5">
+                <LockClosedIcon className="w-3.5 h-3.5" />
+                Compliant-Relay Block Share
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              {relayLoading ? (
+                <div className="h-10 rounded bg-muted animate-pulse" />
+              ) : relayData ? (
+                <>
+                  <p className="text-3xl font-bold tabular-nums tracking-tight">
+                    {relayData.recentCompliantShare}%
+                  </p>
+                  <p className="text-xs text-muted-foreground mt-1 leading-relaxed">
+                    Share of sampled recent MEV-Boost blocks delivered by
+                    relays that filter OFAC-sanctioned transactions.
+                  </p>
+                  <div className="flex gap-3 mt-3 text-xs text-muted-foreground">
+                    <span>
+                      {relayData.compliantSlots} compliant /{" "}
+                      {relayData.totalUniqueSlots} total slots
+                    </span>
+                  </div>
+                  {relayError && (
+                    <p className="text-xs text-amber-400/80 mt-2 italic">
+                      ⚠ Stale — {relayTimeAgo}
+                    </p>
+                  )}
+                </>
+              ) : (
+                <p className="text-sm text-muted-foreground">
+                  Relay data temporarily unavailable
+                </p>
+              )}
+            </CardContent>
+          </Card>
+
+          {/* Routing status */}
+          <Card className="md:col-span-1">
+            <CardHeader className="pb-2">
+              <CardDescription className="flex items-center gap-1.5">
+                <ArrowRightIcon className="w-3.5 h-3.5" />
+                Active Route
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              {rpcLoading ? (
+                <div className="h-10 rounded bg-muted animate-pulse" />
+              ) : allProvidersDown ? (
+                <div className="flex items-center gap-2 text-red-400">
+                  <CrossCircledIcon className="w-4 h-4" />
+                  <p className="text-sm font-medium">No route available</p>
+                </div>
+              ) : routeSelection ? (
+                <>
+                  <p className="text-2xl font-bold tracking-tight">
+                    {routeSelection.provider.providerName}
+                  </p>
+                  {routeSelection.degraded && (
+                    <div className="flex items-center gap-1.5 mt-2 text-amber-400 text-xs animate-slide-in">
+                      <ExclamationTriangleIcon className="w-3.5 h-3.5" />
+                      Degraded mode — all providers unhealthy
+                    </div>
+                  )}
+                  <p className="text-xs text-muted-foreground mt-1">
+                    Latency: {routeSelection.provider.latencyMs}ms
+                  </p>
+                </>
+              ) : null}
+            </CardContent>
+          </Card>
+
+          {/* Provider count summary */}
+          <Card className="md:col-span-1">
+            <CardHeader className="pb-2">
+              <CardDescription className="flex items-center gap-1.5">
+                <ActivityLogIcon className="w-3.5 h-3.5" />
+                Provider Health
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              {rpcLoading ? (
+                <div className="h-10 rounded bg-muted animate-pulse" />
+              ) : (
+                <>
+                  <div className="flex items-baseline gap-4">
+                    <div>
+                      <span className="text-3xl font-bold tabular-nums text-emerald-400">
+                        {
+                          classifiedProviders.filter(
+                            (p) => p.health === "healthy",
+                          ).length
+                        }
+                      </span>
+                      <span className="text-xs text-muted-foreground ml-1">
+                        healthy
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-3xl font-bold tabular-nums text-amber-400">
+                        {
+                          classifiedProviders.filter(
+                            (p) => p.health === "lagging",
+                          ).length
+                        }
+                      </span>
+                      <span className="text-xs text-muted-foreground ml-1">
+                        lagging
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-3xl font-bold tabular-nums text-red-400">
+                        {
+                          classifiedProviders.filter(
+                            (p) => p.health === "unhealthy",
+                          ).length
+                        }
+                      </span>
+                      <span className="text-xs text-muted-foreground ml-1">
+                        unhealthy
+                      </span>
+                    </div>
+                  </div>
+                </>
+              )}
+            </CardContent>
+          </Card>
+        </div>
+
+        {/* ── Provider status table ────────────────────────────── */}
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">Provider Status</CardTitle>
+            <CardDescription>
+              Live RPC divergence monitor — polling every {RPC_POLL_MS / 1000}s
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="p-0">
+            <Table>
+              <TableHeader>
+                <TableRow className="border-border/50">
+                  <TableHead className="w-[160px]">Provider</TableHead>
+                  <TableHead className="text-right">Block Number</TableHead>
+                  <TableHead className="text-right">Lag</TableHead>
+                  <TableHead className="text-right">Latency</TableHead>
+                  <TableHead className="text-right">Gas Price</TableHead>
+                  <TableHead className="text-center">Status</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {classifiedProviders.length === 0 && !rpcLoading ? (
+                  <TableRow>
+                    <TableCell
+                      colSpan={6}
+                      className="text-center text-muted-foreground py-8"
+                    >
+                      {rpcError
+                        ? "Unable to reach API — retrying…"
+                        : "No data yet — waiting for first poll…"}
+                    </TableCell>
+                  </TableRow>
+                ) : (
+                  classifiedProviders.map((p) => (
+                    <TableRow
+                      key={p.providerName}
+                      className="border-border/30 animate-slide-in"
+                    >
+                      <TableCell className="font-medium">
+                        {p.providerName}
+                      </TableCell>
+                      <TableCell className="text-right font-mono tabular-nums text-sm">
+                        {p.status === "error" || p.status === "timeout" ? (
+                          <span className="text-red-400/60 text-xs">
+                            {p.error ? p.error.slice(0, 40) : "error"}
+                          </span>
+                        ) : (
+                          formatBlockNumber(p.blockNumber)
+                        )}
+                      </TableCell>
+                      <TableCell className="text-right font-mono tabular-nums text-sm">
+                        {p.lagBlocks !== null ? (
+                          p.lagBlocks === 0 ? (
+                            <span className="text-muted-foreground">0</span>
+                          ) : (
+                            <span
+                              className={
+                                p.lagBlocks > 3
+                                  ? "text-red-400"
+                                  : "text-amber-400"
+                              }
+                            >
+                              -{p.lagBlocks}
+                            </span>
+                          )
+                        ) : (
+                          "—"
+                        )}
+                      </TableCell>
+                      <TableCell className="text-right font-mono tabular-nums text-sm">
+                        {p.latencyMs}ms
+                      </TableCell>
+                      <TableCell className="text-right font-mono tabular-nums text-xs text-muted-foreground">
+                        {p.gasPrice
+                          ? `${(Number(p.gasPrice) / 1e9).toFixed(1)} Gwei`
+                          : "—"}
+                      </TableCell>
+                      <TableCell className="text-center">
+                        {healthBadge(p.health)}
+                      </TableCell>
+                    </TableRow>
+                  ))
+                )}
+              </TableBody>
+            </Table>
+          </CardContent>
+        </Card>
+
+        {/* ── Block number chart ───────────────────────────────── */}
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">
+              Block Number History
+            </CardTitle>
+            <CardDescription>
+              Last {blockHistory.length} polls — diverging lines indicate a
+              provider falling behind
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            {blockHistory.length < 2 ? (
+              <div className="flex items-center justify-center h-[260px] text-muted-foreground text-sm">
+                Collecting data… ({blockHistory.length}/2 polls minimum)
+              </div>
+            ) : (
+              <ResponsiveContainer width="100%" height={280}>
+                <LineChart data={blockHistory}>
+                  <XAxis
+                    dataKey="time"
+                    tick={{ fill: "hsl(var(--muted-foreground))", fontSize: 11 }}
+                    tickLine={false}
+                    axisLine={false}
+                  />
+                  <YAxis
+                    domain={["dataMin - 2", "dataMax + 2"]}
+                    tick={{ fill: "hsl(var(--muted-foreground))", fontSize: 11 }}
+                    tickLine={false}
+                    axisLine={false}
+                    tickFormatter={(v: number) => v.toLocaleString()}
+                    width={90}
+                  />
+                  <Tooltip
+                    contentStyle={{
+                      backgroundColor: "hsl(var(--card))",
+                      border: "1px solid hsl(var(--border))",
+                      borderRadius: 8,
+                      fontSize: 12,
+                    }}
+                    labelStyle={{ color: "hsl(var(--muted-foreground))" }}
+                    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                    formatter={(value: any) => [
+                      typeof value === "number" ? value.toLocaleString() : String(value ?? ""),
+                      "",
+                    ]}
+                  />
+                  <Legend
+                    wrapperStyle={{ fontSize: 12, paddingTop: 8 }}
+                  />
+                  {providerNames.map((name, i) => (
+                    <Line
+                      key={name}
+                      type="monotone"
+                      dataKey={name}
+                      stroke={PROVIDER_COLORS[i % PROVIDER_COLORS.length]}
+                      strokeWidth={2}
+                      dot={false}
+                      activeDot={{ r: 3 }}
+                    />
+                  ))}
+                </LineChart>
+              </ResponsiveContainer>
+            )}
+          </CardContent>
+        </Card>
+
+        {/* ── Relay breakdown ──────────────────────────────────── */}
+        {relayData && (
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">
+                Relay Breakdown
+              </CardTitle>
+              <CardDescription>
+                Per-relay delivery counts from the last sample
+                {relayError && (
+                  <span className="text-amber-400/80 ml-2">(stale data)</span>
+                )}
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="p-0">
+              <Table>
+                <TableHeader>
+                  <TableRow className="border-border/50">
+                    <TableHead>Relay</TableHead>
+                    <TableHead className="text-center">
+                      OFAC Filtering
+                    </TableHead>
+                    <TableHead className="text-right">
+                      Blocks Delivered
+                    </TableHead>
+                    <TableHead className="text-right">
+                      Unique Slots
+                    </TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {relayData.relays.map((r) => (
+                    <TableRow
+                      key={r.relayName}
+                      className="border-border/30"
+                    >
+                      <TableCell className="font-medium">
+                        {r.relayName}
+                        {r.error && (
+                          <span className="text-red-400/60 text-xs ml-2">
+                            ({r.error})
+                          </span>
+                        )}
+                      </TableCell>
+                      <TableCell className="text-center">
+                        {r.compliant ? (
+                          <Badge className="bg-amber-500/15 text-amber-400 border-amber-500/30">
+                            Filtering
+                          </Badge>
+                        ) : (
+                          <Badge className="bg-emerald-500/15 text-emerald-400 border-emerald-500/30">
+                            Neutral
+                          </Badge>
+                        )}
+                      </TableCell>
+                      <TableCell className="text-right font-mono tabular-nums">
+                        {r.deliveredCount}
+                      </TableCell>
+                      <TableCell className="text-right font-mono tabular-nums">
+                        {r.slots.length}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </CardContent>
+          </Card>
+        )}
+      </main>
+
+      {/* ─── Footer ─────────────────────────────────────────────── */}
+      <footer className="border-t border-border/30 py-4 text-center text-xs text-muted-foreground">
+        Sentinel — Hackathon project for the Censorship Resistance track.
+        Data is sampled from our configured relay/provider list, not all of
+        Ethereum.
+      </footer>
+    </div>
+  );
+}
