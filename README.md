@@ -17,6 +17,18 @@ Currently, most users have absolutely no visibility into the health or censorshi
 
 *(Note: Auto-reroute functionality is not implemented in this build. Sentinel currently operates exclusively as an observation and monitoring dashboard.)*
 
+## How Sentinel Works
+### The Workflow
+1. **Upstream Polling:** The Next.js API routes (`/api/rpc-status` and `/api/relay-status`) act as secure proxies. They fetch data directly from public RPC nodes (Alchemy, Infura, PublicNode) and MEV-Boost relays (Flashbots, Ultra Sound, Agnostic) every 8 seconds.
+2. **Data Aggregation:** The server processes the raw responses, standardizes block numbers (converting bigints for JSON serialization), and deduplicates block payloads. 
+3. **Client-Side Analysis:** The frontend fetches these sanitized snapshots. Custom React hooks (`useProviderHealth` and `useRelayStatus`) maintain a rolling history in memory. 
+4. **Real-time Classification:** Providers are scored against the network median. If a node falls more than 3 blocks behind for 3 consecutive polls, the UI automatically flags it as "Unhealthy" and triggers visual divergence alerts across the dashboard and landing page.
+
+### Demo Mode vs. Actual Working
+To demonstrate how Sentinel handles failing infrastructure without waiting for a real-world outage, the application includes a **Simulated Fault Node** ("Demo Node"). 
+- **Demo Working:** The simulated node intentionally lags behind the real network median based on a deterministic, time-based sine wave. You can watch the dashboard gracefully handle this simulated failure—the node will drop from "Healthy" to "Lagging" to "Unhealthy", triggering error banners and color shifts.
+- **Actual Working:** At the exact same time, Sentinel is simultaneously monitoring real production nodes (Alchemy, Infura, PublicNode). If one of these actual providers experiences an outage or silently drops blocks, Sentinel will catch it using the exact same classification logic used for the demo node.
+
 ## Tech Stack
 
 <div align="center">
@@ -76,7 +88,7 @@ To run Sentinel locally:
    ```
 
 ## Live Demo
-[Add deployed URL here]
+The application is live at: [https://sentinel-xi-ruddy.vercel.app/](https://sentinel-xi-ruddy.vercel.app/)
 
 ## Hackathon Context
 Sentinel was built for the Road to Devcon hackathon during a 12-hour solo build sprint. It aims to address the critical track focusing on Ethereum's censorship resistance and credible neutrality at the infrastructure layer. 
