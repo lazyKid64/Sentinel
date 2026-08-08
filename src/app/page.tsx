@@ -11,6 +11,8 @@ import {
   XAxis,
   YAxis,
   ResponsiveContainer,
+  Legend,
+  Tooltip
 } from "recharts";
 
 /** Distinct line colours for the block-number chart (matches dashboard). */
@@ -413,6 +415,13 @@ export default function HeroTestPage() {
                   axisLine={false}
                   tickFormatter={(v: number) => v.toLocaleString()}
                   width={90}
+                />
+                <Tooltip
+                  contentStyle={{ backgroundColor: "var(--ground2)", border: "1px solid var(--hairline)", borderRadius: "8px", fontSize: "12px", color: "var(--ink)" }}
+                  itemStyle={{ fontSize: "12px" }}
+                />
+                <Legend 
+                  wrapperStyle={{ fontSize: "12px", paddingTop: "20px" }}
                 />
                 {providerNames.map((name, i) => (
                   <Line
