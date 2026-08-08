@@ -255,55 +255,29 @@ export default function HeroTestPage() {
           }}
         />
 
-        {/* Live block-number-history chart as hero background */}
+        {/* Hero background: live provider node graph */}
         <div 
-          className="absolute inset-0 z-10 transition-transform duration-75 ease-out flex items-center justify-center"
-          style={{ transform: `scale(${graphScale})`, opacity: 0.35 }}
+          className="absolute inset-0 z-10 transition-transform duration-75 ease-out"
+          style={{ transform: `scale(${graphScale})` }}
         >
-          {blockHistory.length >= 2 ? (
-            <ResponsiveContainer width="100%" height="70%">
-              <LineChart data={blockHistory}>
-                <XAxis
-                  dataKey="time"
-                  tick={false}
-                  axisLine={false}
-                  tickLine={false}
-                />
-                <YAxis
-                  domain={["dataMin - 2", "dataMax + 2"]}
-                  tick={false}
-                  axisLine={false}
-                  tickLine={false}
-                  width={0}
-                />
-                {providerNames.map((name, i) => (
-                  <Line
-                    key={name}
-                    type="monotone"
-                    dataKey={name}
-                    stroke={PROVIDER_COLORS[i % PROVIDER_COLORS.length]}
-                    strokeWidth={2}
-                    dot={false}
-                    activeDot={false}
-                    isAnimationActive={false}
-                  />
-                ))}
-              </LineChart>
-            </ResponsiveContainer>
-          ) : (
-            /* Fallback: subtle node graph while collecting data */
-            <svg width="100%" height="100%" className="absolute inset-0 pointer-events-none">
-              <g stroke="var(--ink)" strokeWidth="2" strokeOpacity="0.15">
-                {graphNodes.map(n => (
-                  <line key={`edge-${n.label}`} x1={n.cx} y1={n.cy} x2="50%" y2="50%" />
-                ))}
-              </g>
+          <svg
+            width="100%"
+            height="100%"
+            className="absolute inset-0 pointer-events-none"
+          >
+            {/* Edges — one per provider, connecting to center hub */}
+            <g stroke="var(--ink)" strokeWidth="2" strokeOpacity="0.15">
               {graphNodes.map(n => (
-                <circle key={`node-${n.label}`} cx={n.cx} cy={n.cy} r="6" fill={n.fill} />
+                <line key={`edge-${n.label}`} x1={n.cx} y1={n.cy} x2="50%" y2="50%" />
               ))}
-              <circle cx="50%" cy="50%" r="8" fill="var(--ink)" />
-            </svg>
-          )}
+            </g>
+            {/* Nodes — colored by individual provider health */}
+            {graphNodes.map(n => (
+              <circle key={`node-${n.label}`} cx={n.cx} cy={n.cy} r="6" fill={n.fill} />
+            ))}
+            {/* Center Hub */}
+            <circle cx="50%" cy="50%" r="8" fill="var(--ink)" />
+          </svg>
         </div>
 
         {/* Row 7: Duotone Overlay — accent driven by network health */}
@@ -405,7 +379,56 @@ export default function HeroTestPage() {
             WebkitTextStroke: "1px var(--violet)",
           }}
         >
-          {relayLoading ? "--%" : relayData ? `${relayData.recentCompliantShare}%` : "--%"}
+          {relayLoading ? "--% " : relayData ? `${relayData.recentCompliantShare}%` : "--%"}
+        </div>
+
+        {/* Block Number History Chart */}
+        <div className="w-full max-w-4xl mx-auto mt-16" style={{ height: "320px" }}>
+          <h3
+            className="text-center uppercase tracking-widest text-xs font-semibold mb-6"
+            style={{ color: "var(--ink2)" }}
+          >
+            Block Number History
+          </h3>
+          {blockHistory.length < 2 ? (
+            <div
+              className="flex items-center justify-center h-[260px] font-sora text-sm italic"
+              style={{ color: "var(--ink2)" }}
+            >
+              Collecting data… ({blockHistory.length}/2 polls minimum)
+            </div>
+          ) : (
+            <ResponsiveContainer width="100%" height={260}>
+              <LineChart data={blockHistory}>
+                <XAxis
+                  dataKey="time"
+                  tick={{ fill: "var(--ink2)", fontSize: 11 }}
+                  tickLine={false}
+                  axisLine={false}
+                />
+                <YAxis
+                  domain={["dataMin - 2", "dataMax + 2"]}
+                  tick={{ fill: "var(--ink2)", fontSize: 11 }}
+                  tickLine={false}
+                  axisLine={false}
+                  tickFormatter={(v: number) => v.toLocaleString()}
+                  width={90}
+                />
+                {providerNames.map((name, i) => (
+                  <Line
+                    key={name}
+                    type="monotone"
+                    dataKey={name}
+                    stroke={PROVIDER_COLORS[i % PROVIDER_COLORS.length]}
+                    strokeWidth={2}
+                    dot={false}
+                    activeDot={{ r: 3 }}
+                    isAnimationActive={false}
+                  />
+                ))}
+              </LineChart>
+            </ResponsiveContainer>
+          )}
         </div>
       </section>
 
