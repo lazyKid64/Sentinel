@@ -46,9 +46,37 @@
   --radius-2xl: calc(var(--radius) * 1.8);
   --radius-3xl: calc(var(--radius) * 2.2);
   --radius-4xl: calc(var(--radius) * 2.6);
+
+  /* Sentinel Landing Page Tokens (Mapped) */
+  --color-ground: var(--ground);
+  --color-ground2: var(--ground2);
+  --color-ink: var(--ink);
+  --color-ink2: var(--ink2);
+  --color-muted-lp: var(--muted-lp);
+  --color-violet: var(--violet);
+  --color-healthy-lp: var(--healthy-lp);
+  --color-degraded-lp: var(--degraded-lp);
+  --color-unhealthy-lp: var(--unhealthy-lp);
+  --color-hairline: var(--hairline);
+
+  --font-space: var(--font-space-grotesk);
+  --font-plex: var(--font-ibm-plex);
+  --font-sora: var(--font-sora);
 }
 
 :root {
+  /* Sentinel Landing Page Exact Variables */
+  --ground: #0A0A0F;
+  --ground2: #101014;
+  --ink: #EDE7DC;
+  --ink2: #9EA1A8;
+  --muted-lp: #6B6E76;
+  --violet: #7C6FFF;
+  --healthy-lp: #34D399;
+  --degraded-lp: #FBBF24;
+  --unhealthy-lp: #F87171;
+  --hairline: rgba(237,231,220,0.13);
+
   --background: oklch(1 0 0);
   --foreground: oklch(0.145 0 0);
   --card: oklch(1 0 0);
