@@ -39,6 +39,7 @@ import {
 import { useProviderHealth } from "@/lib/useProviderHealth";
 import { useRelayStatus } from "@/lib/useRelayStatus";
 import { getBestProvider } from "@/lib/router";
+import HistoryPanel from "@/components/HistoryPanel";
 import type { HealthStatus } from "@/lib/router";
 
 // ---------------------------------------------------------------------------
@@ -81,7 +82,50 @@ function healthBadge(health: HealthStatus) {
           Unhealthy
         </Badge>
       );
+    case "down":
+      return (
+        <Badge className="bg-red-500/25 text-red-300 border-red-500/40 hover:bg-red-500/30">
+          Unreachable
+        </Badge>
+      );
+    case "disabled":
+      return (
+        <Badge className="bg-white/5 text-muted-foreground border-white/15 hover:bg-white/10">
+          Not configured
+        </Badge>
+      );
   }
+}
+
+/** Segmented bar for the block breakdown. */
+function BreakdownBar({
+  parts,
+}: {
+  parts: { label: string; value: number; color: string }[];
+}) {
+  const total = parts.reduce((n, p) => n + p.value, 0) || 1;
+  return (
+    <div>
+      <div className="flex h-2 w-full overflow-hidden rounded-full bg-white/10">
+        {parts.map((p) => (
+          <div
+            key={p.label}
+            style={{ width: `${(p.value / total) * 100}%`, backgroundColor: p.color }}
+            title={`${p.label}: ${p.value}`}
+          />
+        ))}
+      </div>
+      <div className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
+        {parts.map((p) => (
+          <span key={p.label} className="flex items-center gap-1.5">
+            <span className="inline-block w-2 h-2 rounded-full" style={{ backgroundColor: p.color }} />
+            {p.label}
+            <span className="ml-auto font-mono tabular-nums text-foreground/80">{p.value}</span>
+          </span>
+        ))}
+      </div>
+    </div>
+  );
 }
 
 function formatBlockNumber(bn: string | null): string {
@@ -149,7 +193,9 @@ export default function Dashboard() {
   const allProvidersDown =
     !rpcLoading &&
     classifiedProviders.length > 0 &&
-    classifiedProviders.every((p) => p.status === "error" || p.status === "timeout");
+    classifiedProviders
+      .filter((p) => p.kind === "http" && p.status !== "disabled")
+      .every((p) => p.status === "error" || p.status === "timeout");
 
   // Derive provider names for chart lines.
   const providerNames = useMemo(() => {
@@ -280,7 +326,7 @@ export default function Dashboard() {
             <CardHeader className="pb-2">
               <CardDescription className="flex items-center gap-1.5">
                 <LockClosedIcon className="w-3.5 h-3.5" />
-                Compliant-Relay Block Share
+                Filtering-Relay Block Share
               </CardDescription>
             </CardHeader>
             <CardContent>
@@ -289,18 +335,27 @@ export default function Dashboard() {
               ) : relayData ? (
                 <>
                   <p className="text-4xl font-bold tabular-nums tracking-tight chrome-text font-plex">
-                    {relayData.recentCompliantShare}%
+                    {relayData.window ? `${relayData.filteringShare}%` : "—"}
                   </p>
                   <p className="text-xs text-muted-foreground mt-1 leading-relaxed">
-                    Share of sampled recent MEV-Boost blocks delivered by
-                    relays that filter OFAC-sanctioned transactions.
+                    {relayData.window
+                      ? `Of all ${relayData.totalBlocks} blocks in the last ~${Math.round(
+                          ((relayData.window.endSlot - relayData.window.startSlot + 1) * 12) / 60,
+                        )} min, the share that reached the chain through a relay that filters OFAC-sanctioned transactions.`
+                      : "No relay responded this round."}
                   </p>
-                  <div className="flex gap-3 mt-3 text-xs text-muted-foreground">
-                    <span>
-                      {relayData.compliantSlots} compliant /{" "}
-                      {relayData.totalUniqueSlots} total slots
-                    </span>
-                  </div>
+                  {relayData.window && (
+                    <div className="mt-3">
+                      <BreakdownBar
+                        parts={[
+                          { label: "Filtering only", value: relayData.filteringOnly, color: "#FFB37A" },
+                          { label: "Both kinds", value: relayData.both, color: "#E8C9A8" },
+                          { label: "Neutral only", value: relayData.neutralOnly, color: "#8FC2FF" },
+                          { label: "No monitored relay", value: relayData.notViaMonitored, color: "#5b606a" },
+                        ]}
+                      />
+                    </div>
+                  )}
                   {relayError && (
                     <p className="text-xs text-amber-400/80 mt-2 italic">
                       ⚠ Stale — {relayTimeAgo}
@@ -400,7 +455,21 @@ export default function Dashboard() {
                         unhealthy
                       </span>
                     </div>
+                    <div>
+                      <span className="text-3xl font-bold tabular-nums text-red-300 drop-shadow-[0_0_12px_rgba(248,113,113,0.45)]">
+                        {classifiedProviders.filter((p) => p.health === "down").length}
+                      </span>
+                      <span className="text-xs text-muted-foreground ml-1">
+                        down
+                      </span>
+                    </div>
                   </div>
+                  {classifiedProviders.some((p) => p.health === "disabled") && (
+                    <p className="text-xs text-muted-foreground mt-3">
+                      {classifiedProviders.filter((p) => p.health === "disabled").length} not
+                      configured (API key missing)
+                    </p>
+                  )}
                 </>
               )}
             </CardContent>
@@ -449,7 +518,11 @@ export default function Dashboard() {
                         {p.providerName}
                       </TableCell>
                       <TableCell className="text-right font-mono tabular-nums text-sm">
-                        {p.status === "error" || p.status === "timeout" ? (
+                        {p.status === "disabled" ? (
+                          <span className="text-muted-foreground text-xs">
+                            {p.error ?? "not configured"}
+                          </span>
+                        ) : p.status === "error" || p.status === "timeout" ? (
                           <span className="text-red-400/60 text-xs">
                             {p.error ? p.error.slice(0, 40) : "error"}
                           </span>
@@ -566,72 +639,137 @@ export default function Dashboard() {
 
         {/* ── Relay breakdown ──────────────────────────────────── */}
         {relayData && (
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base font-space chrome-soft self-start">
-                Relay Breakdown
-              </CardTitle>
-              <CardDescription>
-                Per-relay delivery counts from the last sample
-                {relayError && (
-                  <span className="text-amber-400/80 ml-2">(stale data)</span>
-                )}
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="p-0">
-              <Table>
-                <TableHeader>
-                  <TableRow className="border-white/12 hover:bg-transparent">
-                    <TableHead>Relay</TableHead>
-                    <TableHead className="text-center">
-                      OFAC Filtering
-                    </TableHead>
-                    <TableHead className="text-right">
-                      Blocks Delivered
-                    </TableHead>
-                    <TableHead className="text-right">
-                      Unique Slots
-                    </TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {relayData.relays.map((r) => (
-                    <TableRow
-                      key={r.relayName}
-                      className="border-white/8 hover:bg-white/5"
-                    >
-                      <TableCell className="font-medium">
-                        {r.relayName}
-                        {r.error && (
-                          <span className="text-red-400/60 text-xs ml-2">
-                            ({r.error})
-                          </span>
-                        )}
-                      </TableCell>
-                      <TableCell className="text-center">
-                        {r.compliant ? (
-                          <Badge className="bg-amber-500/15 text-amber-400 border-amber-500/30">
-                            Filtering
-                          </Badge>
-                        ) : (
-                          <Badge className="bg-emerald-500/15 text-emerald-400 border-emerald-500/30">
-                            Neutral
-                          </Badge>
-                        )}
-                      </TableCell>
-                      <TableCell className="text-right font-mono tabular-nums">
-                        {r.deliveredCount}
-                      </TableCell>
-                      <TableCell className="text-right font-mono tabular-nums">
-                        {r.slots.length}
-                      </TableCell>
+          <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-base font-space chrome-soft self-start">
+                  Relay Breakdown
+                </CardTitle>
+                <CardDescription>
+                  {relayData.window
+                    ? `Slots ${relayData.window.startSlot.toLocaleString()}–${relayData.window.endSlot.toLocaleString()} · ${relayData.relays.filter((r) => !r.error).length}/${relayData.relays.length} relays responding`
+                    : "No relay responded this round"}
+                  {relayError && (
+                    <span className="text-amber-400/80 ml-2">(stale data)</span>
+                  )}
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="p-0">
+                <Table>
+                  <TableHeader>
+                    <TableRow className="border-white/12 hover:bg-transparent">
+                      <TableHead>Relay</TableHead>
+                      <TableHead className="text-center">Policy</TableHead>
+                      <TableHead className="text-right">Delivered</TableHead>
+                      <TableHead className="text-right">Exclusive</TableHead>
                     </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </CardContent>
-          </Card>
+                  </TableHeader>
+                  <TableBody>
+                    {[...relayData.relays]
+                      .sort((a, b) => b.delivered - a.delivered)
+                      .map((r) => (
+                        <TableRow key={r.relayName} className="border-white/8 hover:bg-white/5">
+                          <TableCell className="font-medium">
+                            {r.relayName}
+                            {r.error && (
+                              <span className="block text-red-400/70 text-xs font-normal">
+                                {r.error}
+                              </span>
+                            )}
+                          </TableCell>
+                          <TableCell className="text-center">
+                            {r.filtering ? (
+                              <Badge className="bg-amber-500/15 text-amber-400 border-amber-500/30">
+                                Filtering
+                              </Badge>
+                            ) : (
+                              <Badge className="bg-emerald-500/15 text-emerald-400 border-emerald-500/30">
+                                Neutral
+                              </Badge>
+                            )}
+                          </TableCell>
+                          <TableCell className="text-right font-mono tabular-nums">
+                            {r.delivered}
+                          </TableCell>
+                          <TableCell className="text-right font-mono tabular-nums text-muted-foreground">
+                            {r.exclusive}
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                  </TableBody>
+                </Table>
+                <p className="px-4 py-3 text-[11px] text-muted-foreground border-t border-white/8">
+                  The same block is often delivered by several relays, so
+                  &ldquo;Delivered&rdquo; overlaps. &ldquo;Exclusive&rdquo; counts blocks only that relay delivered.
+                </p>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-base font-space chrome-soft self-start">
+                  Top Builders
+                </CardTitle>
+                <CardDescription>
+                  Who built the blocks in this window, and how many of them
+                  went through a filtering relay
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="p-0">
+                {relayData.builders.length === 0 ? (
+                  <p className="px-4 pb-4 text-sm text-muted-foreground">No builder data yet.</p>
+                ) : (
+                  <Table>
+                    <TableHeader>
+                      <TableRow className="border-white/12 hover:bg-transparent">
+                        <TableHead>Builder</TableHead>
+                        <TableHead className="text-right">Blocks</TableHead>
+                        <TableHead className="w-[40%]">Via filtering relay</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {relayData.builders.map((b) => {
+                        const pct = b.blocks ? Math.round((b.viaFiltering / b.blocks) * 100) : 0;
+                        return (
+                          <TableRow key={b.builder} className="border-white/8 hover:bg-white/5">
+                            <TableCell
+                              className={b.labeled ? "font-medium" : "font-mono text-xs text-muted-foreground"}
+                              title={b.pubkeys > 1 ? `${b.pubkeys} builder keys` : undefined}
+                            >
+                              {b.builder}
+                            </TableCell>
+                            <TableCell className="text-right font-mono tabular-nums">
+                              {b.blocks}
+                            </TableCell>
+                            <TableCell>
+                              <div className="flex items-center gap-2">
+                                <div className="h-1.5 flex-1 rounded-full bg-white/10 overflow-hidden">
+                                  <div
+                                    className="h-full rounded-full"
+                                    style={{
+                                      width: `${pct}%`,
+                                      background: "linear-gradient(90deg, #FFB37A, #fff3e6)",
+                                    }}
+                                  />
+                                </div>
+                                <span className="w-9 text-right font-mono tabular-nums text-xs">
+                                  {pct}%
+                                </span>
+                              </div>
+                            </TableCell>
+                          </TableRow>
+                        );
+                      })}
+                    </TableBody>
+                  </Table>
+                )}
+              </CardContent>
+            </Card>
+          </div>
         )}
+
+        {/* ── History ──────────────────────────────────────────── */}
+        <HistoryPanel />
       </main>
 
       {/* ─── Footer ─────────────────────────────────────────────── */}

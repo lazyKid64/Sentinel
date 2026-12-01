@@ -14,26 +14,10 @@
 
 import { useState, useEffect, useRef } from "react";
 
-// ---------------------------------------------------------------------------
-// Wire-format types (what /api/relay-status returns)
-// ---------------------------------------------------------------------------
+import type { RelayStatusWire } from "./relayTypes";
 
-export type RelayResultWire = {
-  relayName: string;
-  compliant: boolean;
-  deliveredCount: number;
-  slots: string[];
-  error?: string;
-};
-
-export type RelayStatusResponse = {
-  timestamp: number;
-  recentCompliantShare: number;
-  totalUniqueSlots: number;
-  compliantSlots: number;
-  neutralOnlySlots: number;
-  relays: RelayResultWire[];
-};
+export type { RelayResultWire, BuilderResultWire } from "./relayTypes";
+export type RelayStatusResponse = RelayStatusWire;
 
 export type UseRelayStatusResult = {
   /** Latest relay compliance data, or null before first fetch. */

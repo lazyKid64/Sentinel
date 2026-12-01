@@ -7,8 +7,17 @@ import "server-only";
 // ---------------------------------------------------------------------------
 
 export type ProviderConfig =
-  | { name: string; kind: "http"; url: string; requiresKey: boolean }
+  | {
+      name: string;
+      kind: "http";
+      /** Endpoint URL, or null when its API key is not configured. */
+      url: string | null;
+      /** Env var holding the API key, when one is required. */
+      keyEnv?: string;
+    }
   | { name: string; kind: "simulated" };
+
+export type HttpProviderConfig = Extract<ProviderConfig, { kind: "http" }>;
 
 /**
  * Exhaustive-switch helper: call this in the `default` branch of a switch on
@@ -17,6 +26,15 @@ export type ProviderConfig =
  */
 export function assertNever(x: never): never {
   throw new Error(`Unhandled provider kind: ${String(x)}`);
+}
+
+/**
+ * Build a keyed endpoint URL, or null when the key is missing — so we never
+ * call `.../v2/undefined` and report a confusing upstream error.
+ */
+function keyed(base: string, keyEnv: string): string | null {
+  const key = process.env[keyEnv]?.trim();
+  return key ? base + key : null;
 }
 
 // ---------------------------------------------------------------------------
@@ -28,24 +46,36 @@ export const PROVIDERS: readonly ProviderConfig[] = [
     name: "PublicNode",
     kind: "http",
     url: "https://ethereum-rpc.publicnode.com",
-    requiresKey: false,
   },
   {
     name: "Alchemy",
     kind: "http",
-    url:
-      "https://eth-mainnet.g.alchemy.com/v2/" + process.env.ALCHEMY_API_KEY,
-    requiresKey: true,
+    url: keyed("https://eth-mainnet.g.alchemy.com/v2/", "ALCHEMY_API_KEY"),
+    keyEnv: "ALCHEMY_API_KEY",
   },
   {
     name: "Infura",
     kind: "http",
-    url:
-      "https://mainnet.infura.io/v3/" + process.env.INFURA_API_KEY,
-    requiresKey: true,
+    url: keyed("https://mainnet.infura.io/v3/", "INFURA_API_KEY"),
+    keyEnv: "INFURA_API_KEY",
   },
   {
     name: "Demo Node (simulated)",
     kind: "simulated",
   },
-] as const satisfies readonly ProviderConfig[];
+];
+
+/** URL of the first configured real provider (used for one-off lookups). */
+export function firstConfiguredRpcUrl(): string | null {
+  for (const p of PROVIDERS) {
+    if (p.kind === "http" && p.url) return p.url;
+  }
+  return null;
+}
+
+/** All configured secrets, for redacting them out of error messages. */
+export function providerSecrets(): string[] {
+  return PROVIDERS.flatMap((p) =>
+    p.kind === "http" && p.keyEnv ? [process.env[p.keyEnv]?.trim() ?? ""] : [],
+  ).filter(Boolean);
+}

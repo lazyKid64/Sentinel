@@ -2,7 +2,12 @@ import "server-only";
 
 import { createPublicClient, http } from "viem";
 import { mainnet } from "viem/chains";
-import { type ProviderConfig, PROVIDERS, assertNever } from "./providers";
+import {
+  type ProviderConfig,
+  type HttpProviderConfig,
+  PROVIDERS,
+  assertNever,
+} from "./providers";
 import { getSimulatedReading } from "./simulatedNode";
 
 // ---------------------------------------------------------------------------
@@ -23,11 +28,13 @@ const PER_PROVIDER_TIMEOUT_MS = 5_000;
 // Result types
 // ---------------------------------------------------------------------------
 
-export type ProviderStatus = "ok" | "error" | "timeout";
+export type ProviderStatus = "ok" | "error" | "timeout" | "disabled";
 
 /** One provider's point-in-time reading. */
 export type ProviderSnapshot = {
   providerName: string;
+  /** "simulated" providers are demo-only and never routed through or stored. */
+  kind: ProviderConfig["kind"];
   status: ProviderStatus;
   /** Block number reported by this provider, or null on error/timeout. */
   blockNumber: bigint | null;
@@ -46,7 +53,7 @@ export type ProviderSnapshot = {
   balance: bigint | null;
   /** Wall-clock milliseconds for this provider's response. */
   latencyMs: number;
-  /** Human-readable error message when status is "error" or "timeout". */
+  /** Human-readable error message when status is "error", "timeout" or "disabled". */
   error?: string;
 };
 
@@ -87,7 +94,7 @@ function computeMedianBigInt(values: bigint[]): bigint | null {
  * HTTP RPC provider.  Uses AbortController for a hard 5 s timeout.
  */
 async function fetchHttpProvider(
-  provider: Extract<ProviderConfig, { kind: "http" }>,
+  provider: HttpProviderConfig & { url: string },
 ): Promise<ProviderSnapshot> {
   const start = Date.now();
   let timedOut = false;
@@ -114,6 +121,7 @@ async function fetchHttpProvider(
 
     return {
       providerName: provider.name,
+      kind: "http",
       status: "ok",
       blockNumber,
       lagBlocks: null, // filled in after median is computed
@@ -124,6 +132,7 @@ async function fetchHttpProvider(
   } catch (err) {
     return {
       providerName: provider.name,
+      kind: "http",
       status: timedOut ? "timeout" : "error",
       blockNumber: null,
       lagBlocks: null,
@@ -151,14 +160,31 @@ function fetchSingleProvider(
   realTipBlockNumber: number | null,
 ): Promise<ProviderSnapshot> | ProviderSnapshot {
   switch (provider.kind) {
-    case "http":
-      return fetchHttpProvider(provider);
+    case "http": {
+      const url = provider.url;
+      if (url === null) {
+        // Not configured — report it, but never make a request.
+        return {
+          providerName: provider.name,
+          kind: "http",
+          status: "disabled",
+          blockNumber: null,
+          lagBlocks: null,
+          gasPrice: null,
+          balance: null,
+          latencyMs: 0,
+          error: `${provider.keyEnv ?? "API key"} is not set`,
+        };
+      }
+      return fetchHttpProvider({ ...provider, url });
+    }
 
     case "simulated": {
       if (realTipBlockNumber === null) {
         // No real tip available (all HTTP providers failed) — can't simulate.
         return {
           providerName: provider.name,
+          kind: "simulated",
           status: "error",
           blockNumber: null,
           lagBlocks: null,
@@ -173,6 +199,7 @@ function fetchSingleProvider(
       const reading = getSimulatedReading(realTipBlockNumber);
       return {
         providerName: provider.name,
+        kind: "simulated",
         status: "ok",
         blockNumber: BigInt(reading.blockNumber),
         lagBlocks: null, // filled in after median is re-computed with this result
@@ -206,7 +233,7 @@ export async function checkAllProviders(): Promise<DivergenceSnapshot> {
 
   // Separate providers into HTTP (need network) and simulated (need real tip).
   const httpProviders = PROVIDERS.filter(
-    (p): p is Extract<ProviderConfig, { kind: "http" }> => p.kind === "http",
+    (p): p is HttpProviderConfig => p.kind === "http",
   );
   const simProviders = PROVIDERS.filter(
     (p): p is Extract<ProviderConfig, { kind: "simulated" }> =>
@@ -223,6 +250,7 @@ export async function checkAllProviders(): Promise<DivergenceSnapshot> {
     }
     return {
       providerName: httpProviders[i].name,
+      kind: "http" as const,
       status: "error" as const,
       blockNumber: null,
       lagBlocks: null,

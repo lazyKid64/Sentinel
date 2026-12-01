@@ -37,6 +37,8 @@ const HEALTH_COLOR_MAP: Record<HealthStatus, string> = {
   healthy: "var(--healthy-lp)",
   lagging: "var(--degraded-lp)",
   unhealthy: "var(--unhealthy-lp)",
+  down: "var(--unhealthy-lp)",
+  disabled: "var(--muted-lp)",
 };
 
 /** Map providers to radial SVG positions around a center hub, colored by health. */
@@ -59,7 +61,7 @@ function toGraphNodes(providers: readonly ClassifiedProvider[]): GraphNode[] {
 
 /** Derive the worst overall network health for accent color driving. */
 function getNetworkAccent(providers: readonly ClassifiedProvider[]): string {
-  if (providers.some(p => p.health === "unhealthy")) return "var(--unhealthy-lp)";
+  if (providers.some(p => p.health === "unhealthy" || p.health === "down")) return "var(--unhealthy-lp)";
   if (providers.some(p => p.health === "lagging")) return "var(--degraded-lp)";
   if (providers.length > 0) return "var(--healthy-lp)";
   return "var(--chrome-accent)"; // no data yet
@@ -360,7 +362,7 @@ export default function HeroTestPage() {
         <div className="absolute bottom-6 left-6 z-40 flex flex-col gap-1 font-space text-sm tracking-wide pointer-events-auto glass-panel rounded-2xl px-4 py-3">
           <div className="text-ink flex items-center gap-2">
             <span className="w-2 h-2 rounded-full animate-pulse-live" style={{ backgroundColor: networkAccent, boxShadow: `0 0 10px ${networkAccent}` }} />
-            {relayLoading ? "--" : relayData?.recentCompliantShare ?? "--"}% Compliant Relays
+            {relayLoading || !relayData?.window ? "--" : relayData.filteringShare}% via Filtering Relays
           </div>
           <div className="text-ink2 text-xs opacity-80">
             Last updated: {lastSuccessAt ? new Date(lastSuccessAt).toLocaleTimeString() : "waiting..."}
@@ -396,8 +398,13 @@ export default function HeroTestPage() {
             fontSize: "clamp(80px, 15vw, 240px)",
           }}
         >
-          {relayLoading ? "--% " : relayData ? `${relayData.recentCompliantShare}%` : "--%"}
+          {relayLoading || !relayData?.window ? "--%" : `${relayData.filteringShare}%`}
         </div>
+        <p className="mt-4 max-w-md text-sm text-legible" style={{ color: "var(--ink2)" }}>
+          {relayData?.window
+            ? `of the last ${relayData.totalBlocks} Ethereum blocks reached the chain through a relay that filters OFAC-sanctioned transactions`
+            : "of recent blocks went through an OFAC-filtering relay"}
+        </p>
 
         {/* Block Number History Chart */}
         <div className="w-full max-w-4xl mx-auto mt-16 glass-panel rounded-3xl px-6 pt-6 pb-4">
@@ -576,18 +583,18 @@ function RelayRoster({ data }: { data: import("@/lib/useRelayStatus").RelayResul
             <span
               className="text-xs uppercase tracking-widest font-medium px-2 py-0.5 rounded"
               style={{
-                color: relay.compliant ? "var(--degraded-lp)" : "var(--healthy-lp)",
-                backgroundColor: relay.compliant
+                color: relay.filtering ? "var(--degraded-lp)" : "var(--healthy-lp)",
+                backgroundColor: relay.filtering
                   ? "rgba(251,191,36,0.1)"
                   : "rgba(52,211,153,0.1)",
               }}
             >
-              {relay.compliant ? "Filtering" : "Neutral"}
+              {relay.filtering ? "Filtering" : "Neutral"}
             </span>
             <span style={{ color: "var(--ink)" }}>{relay.relayName}</span>
           </div>
           <span className="font-plex tabular-nums" style={{ color: "var(--ink2)" }}>
-            {relay.deliveredCount}
+            {relay.delivered}
           </span>
         </div>
       ))}

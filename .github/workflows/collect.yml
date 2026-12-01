@@ -1,0 +1,33 @@
+# Keeps Sentinel's history filling when nobody has the dashboard open.
+#
+# Setup (repo Settings → Secrets and variables → Actions):
+#   • Variable  SENTINEL_URL = https://your-deployment.vercel.app   (no trailing slash)
+#   • Secret    CRON_SECRET  = same value as the deployment's CRON_SECRET env var
+#
+# Until SENTINEL_URL is set this workflow skips itself.
+# Note: GitHub runs schedules on a best-effort basis (often a few minutes
+# late) and pauses them after 60 days without repository activity.
+
+name: Collect snapshots
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  collect:
+    if: ${{ vars.SENTINEL_URL != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Call /api/collect
+        env:
+          SENTINEL_URL: ${{ vars.SENTINEL_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          curl --fail-with-body --silent --show-error --max-time 90 \
+            -H "Authorization: Bearer ${CRON_SECRET}" \
+            "${SENTINEL_URL}/api/collect"
