@@ -7,9 +7,9 @@
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-sans);
+  --font-sans: var(--font-sora), var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-geist-mono);
-  --font-heading: var(--font-sans);
+  --font-heading: var(--font-space-grotesk), var(--font-geist-sans), sans-serif;
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -53,7 +53,9 @@
   --color-ink: var(--ink);
   --color-ink2: var(--ink2);
   --color-muted-lp: var(--muted-lp);
-  --color-violet: var(--violet);
+  --color-chrome-accent: var(--chrome-accent);
+  --color-sheen-warm: var(--sheen-warm);
+  --color-sheen-cool: var(--sheen-cool);
   --color-healthy-lp: var(--healthy-lp);
   --color-degraded-lp: var(--degraded-lp);
   --color-unhealthy-lp: var(--unhealthy-lp);
@@ -66,16 +68,20 @@
 
 :root {
   /* Sentinel Landing Page Exact Variables */
-  --ground: #0A0A0F;
-  --ground2: #101014;
-  --ink: #EDE7DC;
-  --ink2: #9EA1A8;
-  --muted-lp: #6B6E76;
-  --violet: #7C6FFF;
+  --ground: #050507;
+  --ground2: #0B0C10;
+  --ink: #F2F3F5;
+  --ink2: #B4B8C0;
+  --muted-lp: #7A7F88;
+  /* Chrome & sheen — sampled from the ChromeArcs streaks (amber / white / ice blue) */
+  --chrome-accent: #A9C8FF;
+  --sheen-warm: #FFB37A;
+  --sheen-cool: #8FC2FF;
+  --glass-bg: rgba(12, 13, 17, 0.42);
   --healthy-lp: #34D399;
   --degraded-lp: #FBBF24;
   --unhealthy-lp: #F87171;
-  --hairline: rgba(237,231,220,0.13);
+  --hairline: rgba(255,255,255,0.12);
 
   --background: oklch(1 0 0);
   --foreground: oklch(0.145 0 0);
@@ -112,22 +118,22 @@
 }
 
 .dark {
-  --background: oklch(0.145 0 0);
+  --background: transparent;
   --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
+  --card: rgba(12, 13, 17, 0.42);
   --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
+  --popover: oklch(0.18 0.005 260);
   --popover-foreground: oklch(0.985 0 0);
   --primary: oklch(0.922 0 0);
   --primary-foreground: oklch(0.205 0 0);
   --secondary: oklch(0.269 0 0);
   --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
+  --muted: oklch(1 0 0 / 8%);
+  --muted-foreground: oklch(0.78 0.008 260);
   --accent: oklch(0.269 0 0);
   --accent-foreground: oklch(0.985 0 0);
   --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
+  --border: oklch(1 0 0 / 12%);
   --input: oklch(1 0 0 / 15%);
   --ring: oklch(0.556 0 0);
   --chart-1: oklch(0.7 0.15 220);
@@ -173,4 +179,120 @@
 }
 .animate-slide-in {
   animation: slide-in 0.3s ease-out;
+}
+
+/* ---------------------------------------------------------------------------
+   Glass-chrome system — inspired by the ChromeArcs backdrop.
+   Smoked glass over black chrome, with an iridescent rim that echoes the
+   amber → white → ice-blue sheen of the arcs.
+   --------------------------------------------------------------------------- */
+
+@layer components {
+.glass-panel {
+  position: relative;
+  isolation: isolate;
+  background:
+    linear-gradient(155deg, rgba(255,255,255,0.10) 0%, rgba(255,255,255,0.025) 35%, rgba(0,0,0,0.25) 100%),
+    var(--glass-bg);
+  backdrop-filter: blur(22px) saturate(150%);
+  box-shadow:
+    inset 0 1px 0 rgba(255,255,255,0.22),
+    inset 0 -1px 0 rgba(0,0,0,0.55),
+    0 30px 60px -30px rgba(0,0,0,0.9);
+}
+
+/* Iridescent 1px rim, drawn with a masked gradient so it follows border-radius. */
+.glass-panel::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  padding: 1px;
+  background: linear-gradient(
+    120deg,
+    rgba(255,179,122,0.55) 0%,
+    rgba(255,255,255,0.75) 18%,
+    rgba(143,194,255,0.55) 34%,
+    rgba(255,255,255,0.08) 55%,
+    rgba(255,255,255,0.05) 75%,
+    rgba(255,255,255,0.22) 100%
+  );
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  pointer-events: none;
+}
+
+/* Heavier glass for full-height surfaces (hero shutters, header). */
+.glass-heavy {
+  background:
+    linear-gradient(180deg, rgba(255,255,255,0.06) 0%, rgba(255,255,255,0.0) 40%),
+    rgba(6, 7, 10, 0.62);
+  backdrop-filter: blur(28px) saturate(140%);
+}
+
+/* Polished-chrome lettering: bright top, dark horizon line, reflected bottom. */
+.chrome-text {
+  background: linear-gradient(
+    180deg,
+    #ffffff 0%,
+    #eef0f3 28%,
+    #9aa0a9 46%,
+    #2b2e34 51%,
+    #6d727b 58%,
+    #d6dae0 78%,
+    #ffffff 100%
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 2px 18px rgba(0,0,0,0.55));
+}
+
+/* Chrome for small headings: same metal, no horizon band, crisp shadow. */
+.chrome-soft {
+  background: linear-gradient(180deg, #ffffff 0%, #e4e7eb 45%, #aeb3bb 70%, #f4f5f7 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 1px 1px rgba(0,0,0,0.6));
+}
+
+/* Thin-film iridescent text (amber → white → ice blue), slowly shifting. */
+.sheen-text {
+  background: linear-gradient(
+    100deg,
+    var(--sheen-warm) 0%,
+    #fff6ea 30%,
+    #ffffff 45%,
+    var(--sheen-cool) 70%,
+    var(--sheen-warm) 100%
+  );
+  background-size: 220% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: sheen-shift 9s ease-in-out infinite alternate;
+}
+@keyframes sheen-shift {
+  from { background-position: 0% 50%; }
+  to { background-position: 100% 50%; }
+}
+
+/* Thin chrome hairline divider. */
+.chrome-rule {
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(255,179,122,0.5) 20%, rgba(255,255,255,0.7) 50%, rgba(143,194,255,0.5) 80%, transparent);
+}
+
+/* Readable text directly on the arcs. */
+.text-legible {
+  text-shadow: 0 1px 2px rgba(0,0,0,0.85), 0 0 28px rgba(0,0,0,0.65);
+}
+
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sheen-text { animation: none; }
 }
