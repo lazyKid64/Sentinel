@@ -9,7 +9,8 @@
 // ---------------------------------------------------------------------------
 
 import { useState, useEffect, useRef, useCallback } from "react";
-import type { ClassifiedProvider, HealthStatus } from "./router";
+import type { ClassifiedProvider } from "./router";
+import { classify as classifyReadings, CONSECUTIVE_THRESHOLD, type Reading } from "./health";
 
 // ---------------------------------------------------------------------------
 // Wire-format types (what /api/rpc-status returns — bigints as strings)
@@ -18,7 +19,8 @@ import type { ClassifiedProvider, HealthStatus } from "./router";
 /** One provider's reading as JSON from the API (bigints serialised). */
 export type ProviderSnapshotWire = {
   providerName: string;
-  status: "ok" | "error" | "timeout";
+  kind: "http" | "simulated";
+  status: "ok" | "error" | "timeout" | "disabled";
   blockNumber: string | null;
   lagBlocks: number | null;
   gasPrice: string | null;
@@ -33,22 +35,6 @@ export type RpcStatusResponse = {
   medianBlock: string | null;
   providers: ProviderSnapshotWire[];
 };
-
-// ---------------------------------------------------------------------------
-// Constants
-// ---------------------------------------------------------------------------
-
-/**
- * A provider is considered "lagging" in a single reading when its lag
- * exceeds this many blocks.  Strictly greater-than (not >=).
- */
-const LAG_THRESHOLD = 3;
-
-/**
- * Number of consecutive readings above LAG_THRESHOLD before a provider
- * is classified as "unhealthy".
- */
-const CONSECUTIVE_THRESHOLD = 3;
 
 // ---------------------------------------------------------------------------
 // Hook
@@ -88,6 +74,8 @@ export type UseProviderHealthResult = {
  * - **unhealthy**: lagBlocks > 3 on ALL of the last 3 consecutive readings.
  * - **lagging**:   lagBlocks > 3 on the most recent reading, but not yet
  *                  3 in a row.
+ * - **down**:      the latest request errored or timed out.
+ * - **disabled**:  not configured (API key missing).
  * - **healthy**:   otherwise.
  *
  * The rolling window is kept in a React ref scoped to this hook instance —
@@ -110,10 +98,10 @@ export function useProviderHealth(
   const [consecutiveErrors, setConsecutiveErrors] = useState(0);
   const pollCountRef = useRef(0);
 
-  // Rolling window: providerName → last N lagBlocks readings.
+  // Rolling window: providerName → last N readings.
   // Stored in a ref so updates don't trigger re-renders on their own;
   // we derive the rendered state (classifiedProviders) explicitly.
-  const lagHistoryRef = useRef<Map<string, (number | null)[]>>(new Map());
+  const lagHistoryRef = useRef<Map<string, Reading[]>>(new Map());
 
   /**
    * Given the raw provider list from one API response, update the rolling
@@ -124,28 +112,13 @@ export function useProviderHealth(
       const history = lagHistoryRef.current;
 
       return providers.map((p) => {
-        // Push latest lagBlocks into rolling window, cap at CONSECUTIVE_THRESHOLD.
+        // Push the latest reading into the rolling window (rules: lib/health.ts).
         const prev = history.get(p.providerName) ?? [];
-        const updated = [...prev, p.lagBlocks].slice(-CONSECUTIVE_THRESHOLD);
+        const updated = [...prev, { status: p.status, lagBlocks: p.lagBlocks }].slice(
+          -CONSECUTIVE_THRESHOLD,
+        );
         history.set(p.providerName, updated);
-
-        // Classify based on rolling window.
-        let health: HealthStatus;
-
-        const isCurrentlyLagging =
-          p.lagBlocks !== null && p.lagBlocks > LAG_THRESHOLD;
-
-        const allRecentLagging =
-          updated.length >= CONSECUTIVE_THRESHOLD &&
-          updated.every((lag) => lag !== null && lag > LAG_THRESHOLD);
-
-        if (allRecentLagging) {
-          health = "unhealthy";
-        } else if (isCurrentlyLagging) {
-          health = "lagging";
-        } else {
-          health = "healthy";
-        }
+        const health = classifyReadings(updated);
 
         return { ...p, health };
       });

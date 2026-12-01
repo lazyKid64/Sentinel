@@ -4,7 +4,9 @@
 export const dynamic = "force-dynamic";
 
 import { checkAllProviders } from "@/lib/divergence";
-import { NextResponse } from "next/server";
+import { providerSecrets } from "@/lib/providers";
+import { after, NextResponse } from "next/server";
+import { persistRpc } from "@/lib/collector";
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -31,10 +33,7 @@ function serializeBigInts(obj: unknown): unknown {
  * so even if the error message format changes, keys never leak.
  */
 function redactKeys(str: string): string {
-  const secrets = [
-    process.env.ALCHEMY_API_KEY,
-    process.env.INFURA_API_KEY,
-  ].filter(Boolean) as string[];
+  const secrets = providerSecrets();
 
   let result = str;
   for (const secret of secrets) {
@@ -57,6 +56,8 @@ function redactKeys(str: string): string {
 export async function GET() {
   try {
     const snapshot = await checkAllProviders();
+    // Record for history once the response is sent (deduped per minute).
+    after(() => persistRpc(snapshot));
 
     // Sanitize: ensure no API keys appear anywhere in the response body.
     // The ProviderSnapshot type deliberately omits URLs, but viem error
