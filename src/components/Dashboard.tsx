@@ -50,11 +50,11 @@ const RELAY_POLL_MS = 8_000;
 
 /** Distinct line colours for the block-number chart. */
 const PROVIDER_COLORS = [
-  "#38bdf8", // sky-400
-  "#a78bfa", // violet-400
-  "#fb923c", // orange-400
-  "#4ade80", // green-400
-  "#f472b6", // pink-400
+  "#8FC2FF", // ice blue (sheen cool)
+  "#FFB37A", // amber (sheen warm)
+  "#E8ECF1", // polished silver
+  "#7EE2B8", // mint
+  "#F0A6CA", // rose
 ];
 
 // ---------------------------------------------------------------------------
@@ -158,16 +158,23 @@ export default function Dashboard() {
   }, [classifiedProviders]);
 
   return (
-    <div className="flex flex-col min-h-screen bg-background">
+    <div className="flex flex-col min-h-screen">
       {/* ─── Header ─────────────────────────────────────────────── */}
-      <header className="border-b border-border/50 bg-card/50 backdrop-blur-sm sticky top-0 z-10">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex items-center justify-between">
+      <header className="sticky top-0 z-20 px-4 sm:px-6 lg:px-8 pt-4">
+        <div className="glass-panel glass-heavy rounded-2xl max-w-7xl mx-auto px-4 sm:px-6 py-3 flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <div className="flex items-center justify-center w-9 h-9 rounded-lg bg-primary/10">
-              <LockClosedIcon className="w-5 h-5 text-primary" />
+            <div
+              className="flex items-center justify-center w-9 h-9 rounded-xl border border-white/25"
+              style={{
+                background:
+                  "radial-gradient(circle at 30% 25%, rgba(255,255,255,0.55), rgba(255,255,255,0.08) 45%, rgba(0,0,0,0.6) 100%)",
+                boxShadow: "inset 0 1px 0 rgba(255,255,255,0.4), 0 0 18px rgba(143,194,255,0.25)",
+              }}
+            >
+              <LockClosedIcon className="w-5 h-5 text-white" />
             </div>
             <div>
-              <h1 className="text-lg font-semibold tracking-tight">
+              <h1 className="text-lg font-semibold tracking-tight chrome-soft font-space">
                 Sentinel
               </h1>
               <p className="text-xs text-muted-foreground">
@@ -184,12 +191,12 @@ export default function Dashboard() {
               </>
             ) : (
               <>
-                <span className="inline-block w-2 h-2 rounded-full bg-emerald-400 animate-pulse-live" />
+                <span className="inline-block w-2 h-2 rounded-full bg-emerald-400 animate-pulse-live shadow-[0_0_10px_#34d399]" />
                 Live
               </>
             )}
             {lastSnapshot && (
-              <span className="ml-2 font-mono tabular-nums">
+              <span className="ml-2 font-mono tabular-nums rounded-full border border-white/15 bg-white/5 px-2.5 py-1 text-foreground/90">
                 Block{" "}
                 {formatBlockNumber(lastSnapshot.medianBlock)}
               </span>
@@ -202,7 +209,7 @@ export default function Dashboard() {
       <main className="flex-1 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 w-full space-y-6">
 
         {/* ── "Last successful update" bar ─────────────────────── */}
-        <div className="flex flex-wrap items-center gap-4 text-xs text-muted-foreground">
+        <div className="flex flex-wrap items-center gap-4 text-xs text-muted-foreground text-legible">
           <div className="flex items-center gap-1.5">
             <ClockIcon className="w-3.5 h-3.5" />
             RPC data:{" "}
@@ -229,10 +236,10 @@ export default function Dashboard() {
 
         {/* ── All-providers-down banner ────────────────────────── */}
         {allProvidersDown && (
-          <div className="flex items-center gap-3 rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-3 animate-slide-in">
-            <CrossCircledIcon className="w-5 h-5 text-red-400 shrink-0" />
+          <div className="glass-panel flex items-center gap-3 rounded-2xl bg-red-950/50! px-4 py-3 animate-slide-in">
+            <CrossCircledIcon className="w-5 h-5 text-red-300 shrink-0" />
             <div>
-              <p className="text-sm font-medium text-red-400">
+              <p className="text-sm font-semibold text-red-300">
                 All RPC providers unreachable
               </p>
               <p className="text-xs text-muted-foreground mt-0.5">
@@ -246,9 +253,9 @@ export default function Dashboard() {
 
         {/* ── RPC fetch error banner (network/server failures) ── */}
         {rpcError && !allProvidersDown && (
-          <div className="flex items-center gap-3 rounded-lg border border-amber-500/30 bg-amber-500/10 px-4 py-3 animate-slide-in">
+          <div className="glass-panel flex items-center gap-3 rounded-2xl bg-amber-950/45! px-4 py-3 animate-slide-in">
             <ExclamationTriangleIcon className="w-4 h-4 text-amber-400 shrink-0" />
-            <p className="text-xs text-amber-400">
+            <p className="text-xs text-amber-200">
               RPC poll error: {rpcError}
               {rpcConsecErrors > 1 && ` (${rpcConsecErrors} consecutive failures)`}
             </p>
@@ -257,9 +264,9 @@ export default function Dashboard() {
 
         {/* ── Relay error banner ───────────────────────────────── */}
         {relayError && (
-          <div className="flex items-center gap-3 rounded-lg border border-amber-500/30 bg-amber-500/10 px-4 py-3 animate-slide-in">
+          <div className="glass-panel flex items-center gap-3 rounded-2xl bg-amber-950/45! px-4 py-3 animate-slide-in">
             <ExclamationTriangleIcon className="w-4 h-4 text-amber-400 shrink-0" />
-            <p className="text-xs text-amber-400">
+            <p className="text-xs text-amber-200">
               {relayError}
               {relayConsecErrors > 1 && ` (${relayConsecErrors} consecutive failures)`}
             </p>
@@ -278,10 +285,10 @@ export default function Dashboard() {
             </CardHeader>
             <CardContent>
               {relayLoading ? (
-                <div className="h-10 rounded bg-muted animate-pulse" />
+                <div className="h-10 rounded-lg bg-white/10 animate-pulse" />
               ) : relayData ? (
                 <>
-                  <p className="text-3xl font-bold tabular-nums tracking-tight">
+                  <p className="text-4xl font-bold tabular-nums tracking-tight chrome-text font-plex">
                     {relayData.recentCompliantShare}%
                   </p>
                   <p className="text-xs text-muted-foreground mt-1 leading-relaxed">
@@ -318,7 +325,7 @@ export default function Dashboard() {
             </CardHeader>
             <CardContent>
               {rpcLoading ? (
-                <div className="h-10 rounded bg-muted animate-pulse" />
+                <div className="h-10 rounded-lg bg-white/10 animate-pulse" />
               ) : allProvidersDown ? (
                 <div className="flex items-center gap-2 text-red-400">
                   <CrossCircledIcon className="w-4 h-4" />
@@ -326,7 +333,7 @@ export default function Dashboard() {
                 </div>
               ) : routeSelection ? (
                 <>
-                  <p className="text-2xl font-bold tracking-tight">
+                  <p className="text-2xl font-bold tracking-tight sheen-text font-space">
                     {routeSelection.provider.providerName}
                   </p>
                   {routeSelection.degraded && (
@@ -353,12 +360,12 @@ export default function Dashboard() {
             </CardHeader>
             <CardContent>
               {rpcLoading ? (
-                <div className="h-10 rounded bg-muted animate-pulse" />
+                <div className="h-10 rounded-lg bg-white/10 animate-pulse" />
               ) : (
                 <>
                   <div className="flex items-baseline gap-4">
                     <div>
-                      <span className="text-3xl font-bold tabular-nums text-emerald-400">
+                      <span className="text-3xl font-bold tabular-nums text-emerald-400 drop-shadow-[0_0_12px_rgba(52,211,153,0.45)]">
                         {
                           classifiedProviders.filter(
                             (p) => p.health === "healthy",
@@ -370,7 +377,7 @@ export default function Dashboard() {
                       </span>
                     </div>
                     <div>
-                      <span className="text-3xl font-bold tabular-nums text-amber-400">
+                      <span className="text-3xl font-bold tabular-nums text-amber-400 drop-shadow-[0_0_12px_rgba(251,191,36,0.45)]">
                         {
                           classifiedProviders.filter(
                             (p) => p.health === "lagging",
@@ -382,7 +389,7 @@ export default function Dashboard() {
                       </span>
                     </div>
                     <div>
-                      <span className="text-3xl font-bold tabular-nums text-red-400">
+                      <span className="text-3xl font-bold tabular-nums text-red-400 drop-shadow-[0_0_12px_rgba(248,113,113,0.45)]">
                         {
                           classifiedProviders.filter(
                             (p) => p.health === "unhealthy",
@@ -403,7 +410,7 @@ export default function Dashboard() {
         {/* ── Provider status table ────────────────────────────── */}
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">Provider Status</CardTitle>
+            <CardTitle className="text-base font-space chrome-soft self-start">Provider Status</CardTitle>
             <CardDescription>
               Live RPC divergence monitor — polling every {RPC_POLL_MS / 1000}s
             </CardDescription>
@@ -411,7 +418,7 @@ export default function Dashboard() {
           <CardContent className="p-0">
             <Table>
               <TableHeader>
-                <TableRow className="border-border/50">
+                <TableRow className="border-white/12 hover:bg-transparent">
                   <TableHead className="w-[160px]">Provider</TableHead>
                   <TableHead className="text-right">Block Number</TableHead>
                   <TableHead className="text-right">Lag</TableHead>
@@ -436,7 +443,7 @@ export default function Dashboard() {
                   classifiedProviders.map((p) => (
                     <TableRow
                       key={p.providerName}
-                      className="border-border/30 animate-slide-in"
+                      className="border-white/8 animate-slide-in hover:bg-white/5"
                     >
                       <TableCell className="font-medium">
                         {p.providerName}
@@ -491,7 +498,7 @@ export default function Dashboard() {
         {/* ── Block number chart ───────────────────────────────── */}
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">
+            <CardTitle className="text-base font-space chrome-soft self-start">
               Block Number History
             </CardTitle>
             <CardDescription>
@@ -509,13 +516,13 @@ export default function Dashboard() {
                 <LineChart data={blockHistory}>
                   <XAxis
                     dataKey="time"
-                    tick={{ fill: "hsl(var(--muted-foreground))", fontSize: 11 }}
+                    tick={{ fill: "var(--muted-foreground)", fontSize: 11 }}
                     tickLine={false}
                     axisLine={false}
                   />
                   <YAxis
                     domain={["dataMin - 2", "dataMax + 2"]}
-                    tick={{ fill: "hsl(var(--muted-foreground))", fontSize: 11 }}
+                    tick={{ fill: "var(--muted-foreground)", fontSize: 11 }}
                     tickLine={false}
                     axisLine={false}
                     tickFormatter={(v: number) => v.toLocaleString()}
@@ -523,12 +530,14 @@ export default function Dashboard() {
                   />
                   <Tooltip
                     contentStyle={{
-                      backgroundColor: "hsl(var(--card))",
-                      border: "1px solid hsl(var(--border))",
-                      borderRadius: 8,
+                      backgroundColor: "rgba(10,11,15,0.8)",
+                      backdropFilter: "blur(12px)",
+                      border: "1px solid rgba(255,255,255,0.18)",
+                      borderRadius: 12,
                       fontSize: 12,
+                      color: "var(--foreground)",
                     }}
-                    labelStyle={{ color: "hsl(var(--muted-foreground))" }}
+                    labelStyle={{ color: "var(--muted-foreground)" }}
                     // eslint-disable-next-line @typescript-eslint/no-explicit-any
                     formatter={(value: any) => [
                       typeof value === "number" ? value.toLocaleString() : String(value ?? ""),
@@ -559,7 +568,7 @@ export default function Dashboard() {
         {relayData && (
           <Card>
             <CardHeader>
-              <CardTitle className="text-base">
+              <CardTitle className="text-base font-space chrome-soft self-start">
                 Relay Breakdown
               </CardTitle>
               <CardDescription>
@@ -572,7 +581,7 @@ export default function Dashboard() {
             <CardContent className="p-0">
               <Table>
                 <TableHeader>
-                  <TableRow className="border-border/50">
+                  <TableRow className="border-white/12 hover:bg-transparent">
                     <TableHead>Relay</TableHead>
                     <TableHead className="text-center">
                       OFAC Filtering
@@ -589,7 +598,7 @@ export default function Dashboard() {
                   {relayData.relays.map((r) => (
                     <TableRow
                       key={r.relayName}
-                      className="border-border/30"
+                      className="border-white/8 hover:bg-white/5"
                     >
                       <TableCell className="font-medium">
                         {r.relayName}
@@ -626,7 +635,8 @@ export default function Dashboard() {
       </main>
 
       {/* ─── Footer ─────────────────────────────────────────────── */}
-      <footer className="border-t border-border/30 py-4 text-center text-xs text-muted-foreground">
+      <footer className="py-6 text-center text-xs text-muted-foreground text-legible">
+        <div className="chrome-rule max-w-3xl mx-auto mb-4 opacity-60" />
         Sentinel — Hackathon project for the Censorship Resistance track.
         Data is sampled from our configured relay/provider list, not all of
         Ethereum.
